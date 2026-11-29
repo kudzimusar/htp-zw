@@ -120,15 +120,34 @@ async function verifyCloudflareMedia() {
   for (const item of APPROVED_CLOUDFLARE_MEDIA) {
     const url = `${MEDIA_BASE}/${item.objectPath}`;
     try {
-      const res = await fetch(url, { method: "HEAD" });
-      const contentType = res.headers.get("content-type") || "";
-      const contentLength = Number(res.headers.get("content-length") || 0);
-      const ok = res.status === 200 && contentType.startsWith(item.expectedMimePrefix) && contentLength > 1000;
+      const headRes = await fetch(url, { method: "HEAD" });
+      let status = headRes.status;
+      let contentType = headRes.headers.get("content-type") || "";
+      let contentLength = Number(headRes.headers.get("content-length") || 0);
+      let getStatus = null;
+      let methodUsed = "HEAD";
+
+      // Cloudflare Pages omits Content-Length on HEAD responses; verify actual byte length via GET fallback.
+      if (headRes.status === 200 && contentLength === 0) {
+        const getRes = await fetch(url, { method: "GET" });
+        getStatus = getRes.status;
+        status = getRes.status;
+        contentType = getRes.headers.get("content-type") || contentType;
+        const headerLen = Number(getRes.headers.get("content-length") || 0);
+        const bytes = await getRes.arrayBuffer();
+        contentLength = headerLen > 0 ? headerLen : bytes.byteLength;
+        methodUsed = "HEAD+GET-size-fallback";
+      }
+
+      const ok = status === 200 && contentType.startsWith(item.expectedMimePrefix) && contentLength > 1000;
       results.push({
         id: item.id,
         slug: item.slug,
         url,
-        status: res.status,
+        status,
+        headStatus: headRes.status,
+        getStatus,
+        methodUsed,
         contentType,
         contentLength,
         result: ok ? "PASS" : "FAIL"
@@ -139,6 +158,9 @@ async function verifyCloudflareMedia() {
         slug: item.slug,
         url,
         status: null,
+        headStatus: null,
+        getStatus: null,
+        methodUsed: "HEAD",
         contentType: null,
         contentLength: 0,
         error: String(err),
