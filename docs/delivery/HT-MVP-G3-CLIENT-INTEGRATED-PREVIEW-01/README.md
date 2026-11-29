@@ -1,15 +1,31 @@
-# `HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01` (R1 + R2 + R3) — Real-Data Integration & Certification Receipt
+# `HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01` (R1 + R2 + R3 + R4) — Real-Data Integration & Exact-Head Source Acceptance
 
 **Programme:** `HT-MVP-PUBLIC-LAUNCH-01` (`NOT_BASELINED`)  
 **Priority:** `P0` — Client delivery, exact-source convergence & real-system integration  
 **Controlling Issues:** [`#147`](https://github.com/kudzimusar/htp-zw/issues/147) (Programme), [`#152`](https://github.com/kudzimusar/htp-zw/issues/152) (G2 Dependency), [`#154`](https://github.com/kudzimusar/htp-zw/issues/154) (G3 Current Workstream)  
-**R3 Verification Date:** 29 November 2026  
-**Local R3 Branch (Unpushed):** `local/ht-mvp-g3-client-integrated-preview-01-r3` *(Isolated worktree `/Users/shadreckmusarurwa/Project AI/htp-zw-g3-r2`; Code SHA `afcd65d4f10a67e9b2787c31624be152e6b0ac66`; R2 `e6385811`, PR #159 `955e62ee5eeb8b672cfd9fc6bf0b2077b25e3ea4`, PR #160 `68473405`, PR #161 `5541e957`, and Owner checkout `/Users/shadreckmusarurwa/Project AI/htp-zw` untouched)*  
-**Mandatory Final R3 Disposition:** **`READY_FOR_OWNER_REVIEW_PUBLICATION`** *(All R3 local defects closed and verified; awaiting Owner push consent `AUTH-06` and independent `@11-eleven-skm` exact-head review; full live authenticated G3 publishing workflow remains **`BLOCKED`** pending Issue `#152` G2 operational prerequisites.)*
+**R4 Verification Date:** 29 November 2026  
+**Local R4 Branch (Unpushed):** `local/ht-mvp-g3-client-integrated-preview-01-r4` *(Isolated worktree `/Users/shadreckmusarurwa/Project AI/htp-zw-g3-r2`; Application Code SHA `afcd65d4f10a67e9b2787c31624be152e6b0ac66`; historical R2 `e6385811`, R3 `515b9121`, remote PR #159 `955e62ee5eeb8b672cfd9fc6bf0b2077b25e3ea4`, PR #160 `68473405`, PR #161 `5541e957`, and primary checkout `/Users/shadreckmusarurwa/Project AI/htp-zw` `2a1f8ad7` untouched)*  
+**Mandatory Final R4 Disposition:** **`READY_FOR_OWNER_SOURCE_PUBLICATION_AUTHORIZATION`** *(awaiting Owner **`AUTH-06: source-only push for independent review`**, exact-head hosted CI, and `@11-eleven-skm` exact-head acceptance; live authenticated G3 `publish -> approve -> Reader` workflow remains **`BLOCKED`** pending Issue `#152` G2 operational completion and `HT-FB-001` / `HT-FB-002` content freshness decisions).*
 
 ---
 
-## R3 Package Index (Current Superseding Certification Set)
+## R4 Package Index (Current Exact-Head Source Publication & Acceptance Set — R2/R3 Preserved Immutable)
+
+| Document / Artifact | Purpose |
+| :--- | :--- |
+| [`R4-SOURCE-CUSTODY-AND-PUBLICATION-RECEIPT.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R4-SOURCE-CUSTODY-AND-PUBLICATION-RECEIPT.md) | Full Git/worktree custody verification (`0` remote drift, `FF_COMPATIBLE=YES`, `0` lockfile diff), all 10 Section 5 publication checks, exact held `AUTH-06` push command, PR #161 governance proposals |
+| [`R4-MIGRATION-GOVERNOR-EXCEPTION-RECONCILIATION.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R4-MIGRATION-GOVERNOR-EXCEPTION-RECONCILIATION.md) | Transparent reproduction & fail-closed disposition of `E1` (`tests/migration/*.test.mjs` `32/37`, identifying both unclassified `20261102080000` [`2e4d28b7...`] and `20261107130000` [`9f127811...`] with zero manifest weakening), `E2` (`icr05c` bound to `fe566927`), and `E3` (`icr05a` `BLOCKED_G2_AUTHENTICATED_UAT`) |
+| [`R4-EXACT-HEAD-CI-REGISTER.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R4-EXACT-HEAD-CI-REGISTER.md) | Full 30-workflow inventory, exact 22-run census on stale `955e62ee` (`7` SUCCESS / `14` FAIL incl. `13` 402-linked + Android `Top Stories` / `1` SKIPPED; `8` filter-excluded), local replay counts, and 10-step post-`AUTH-06` hosted CI protocol |
+| [`R4-INDEPENDENT-REVIEW-REGISTER.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R4-INDEPENDENT-REVIEW-REGISTER.md) | Audit of PR #159 reviews (`4dae91fa` approval non-carryover disclosure), `NOT_SUBMITTED` R4 status pending `AUTH-06`, and 12-item Section 7 `@11-eleven-skm` inspection checklist |
+| [`R4-PR159-PR160-COMPATIBILITY-MATRIX.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R4-PR159-PR160-COMPATIBILITY-MATRIX.md) | 8-domain semantic compatibility analysis (`0` file overlap, `0`-conflict merge-tree `067a2021...`, B1 `models.ts`/`staging.ts` patch watchpoint, `icr05b` branch filter, post-rebase 7-step test suite) |
+| [`R4-CLIENT-DELIVERY-READINESS.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R4-CLIENT-DELIVERY-READINESS.md) | Archival/preview vs live G3 truth boundary, `HT-FB-001` / `HT-FB-002` content holds, all 8 Section 11 Vercel deploy gates held, consolidated Owner decisions, and master 9-column matrix |
+| [`R4-PREVIEW-ARTIFACT-MANIFEST.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R4-PREVIEW-ARTIFACT-MANIFEST.md) | R3/R4 artifact provenance & rollback manifest (`199` files, barrier `1ec72bf8...`, zero-secret re-seal procedure onto `FINAL_R4_SHA`, `49/49` G3 security replay) |
+| [`R2-G2-DEPENDENCY-CONTRACT.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R2-G2-DEPENDENCY-CONTRACT.md) | Preserved Sections 1–5 + appended Section 6 R4 G2 Handoff Addendum citing Issue `#152` R13 (`#issuecomment-6717512314`) and `HT-G2-RECOVERY-PROOF-OWNER-AUTH-01` |
+| [`evidence/r4-custody-ci-exceptions.json`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r4-custody-ci-exceptions.json) | Sanitized machine-readable R4 custody, CI census, E1/E2/E3, PR #160 compatibility, and readiness summary (zero secrets, zero PII) |
+
+---
+
+## R3 Package Index (Preserved Immutable Historical Receipt)
 
 | Document / Artifact | Purpose |
 | :--- | :--- |
