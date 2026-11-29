@@ -15,13 +15,14 @@ const { chromium } = require("@playwright/test");
 
 const BASE_URL = (process.env.UAT_BASE_URL || "http://localhost:8091").replace(/\/+$/, "");
 const OUT_DIR = path.resolve("docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01");
-const SCREENSHOT_DIR = path.join(OUT_DIR, "screenshots");
-const RESULTS_FILE = path.join(OUT_DIR, "evidence/browser-demo-results.json");
+const SCREENSHOT_DIR = path.resolve(process.env.DEMO_SCREENSHOT_DIR || path.join(OUT_DIR, "screenshots"));
+const RESULTS_FILE = path.resolve(process.env.DEMO_RESULTS_FILE || path.join(OUT_DIR, "evidence/browser-demo-results.json"));
 
 const WATERMARK = "OWNER VISUAL PREVIEW · SAMPLE DATA · WRITES DISABLED";
 
 const VIEWPORTS = [
   { name: "390px", width: 390, height: 844, label: "mobile" },
+  { name: "768px", width: 768, height: 1024, label: "tablet" },
   { name: "1280px", width: 1280, height: 800, label: "desktop" }
 ];
 
@@ -55,6 +56,41 @@ const CHECKS = [
     mode: "source-parity",
     path: "/authors",
     expectAnyText: ["Michael Gwarisa"]
+  },
+  {
+    key: "reader-author-profile",
+    group: "reader",
+    mode: "source-parity",
+    path: "/author/michael-gwarisa",
+    expectAnyText: ["Michael Gwarisa"]
+  },
+  {
+    key: "reader-premium",
+    group: "reader",
+    mode: "source-parity",
+    path: "/premium",
+    expectAnyText: ["HEALTHTIMES PREMIUM"]
+  },
+  {
+    key: "reader-saved",
+    group: "reader",
+    mode: "source-parity",
+    path: "/saved",
+    expectAnyText: ["Saved & Offline"]
+  },
+  {
+    key: "reader-my",
+    group: "reader",
+    mode: "source-parity",
+    path: "/my",
+    expectAnyText: ["My HealthTimes"]
+  },
+  {
+    key: "reader-about",
+    group: "reader",
+    mode: "source-parity",
+    path: "/about",
+    expectAnyText: ["HealthTimes", "About"]
   },
   {
     key: "reader-article-public",
@@ -253,23 +289,83 @@ async function main() {
         loadError = String(err);
       }
 
-      const audit = await page.evaluate(() => {
+      const audit = await page.evaluate((isStudioRoute) => {
         const bodyText = document.body?.innerText || "";
         const overflowPx = Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
         const imgs = Array.from(document.images);
-        const brokenImgs = imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.src);
+        const brokenImgs = imgs.filter((i) => !i.complete || i.naturalWidth === 0 || i.naturalHeight === 0).map((i) => i.src);
+        const missingAltCount = imgs.filter((i) => !i.hasAttribute("alt")).length;
         const cloudflareImgs = imgs.filter(
-          (i) => i.src.includes("healthtimes-media.pages.dev") && i.complete && i.naturalWidth > 0
+          (i) => i.src.includes("healthtimes-media.pages.dev") && i.complete && i.naturalWidth > 0 && i.naturalHeight > 0
         ).length;
+        const seo = {
+          title: document.title || "",
+          description: document.querySelector('meta[name="description"]')?.getAttribute("content") || "",
+          canonical: document.querySelector('link[rel="canonical"]')?.getAttribute("href") || "",
+          robots: document.querySelector('meta[name="robots"]')?.getAttribute("content") || ""
+        };
+        const headingCount = document.querySelectorAll('h1, h2, [role="heading"]').length;
+        const interactiveCount = document.querySelectorAll('a, button, [role="button"], input').length;
+
+        // Check Studio top utility bar bounding-box collisions AND viewport right-edge clipping
+        const headerOverlaps = [];
+        const headerClippedRight = [];
+        if (isStudioRoute) {
+          const selectors = [
+            '[aria-label="Toggle navigation sidebar"]',
+            '[aria-label="Search or trigger command palette"]',
+            '[aria-label="Create new record"]',
+            '[aria-label="Open Notification Centre"]',
+            '[aria-label="Open personal account menu"]'
+          ];
+          const boxes = selectors
+            .map((sel) => {
+              const el = document.querySelector(sel);
+              if (!el) return null;
+              const r = el.getBoundingClientRect();
+              if (r.width === 0 || r.height === 0) return null;
+              return { sel, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+            })
+            .filter(Boolean);
+
+          for (const b of boxes) {
+            if (b.right > window.innerWidth + 1 || b.left < -1) {
+              headerClippedRight.push({ sel: b.sel, left: Math.round(b.left), right: Math.round(b.right), windowWidth: window.innerWidth });
+            }
+          }
+
+          for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+              const a = boxes[i];
+              const b = boxes[j];
+              const horiz = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+              const vert = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+              if (horiz > 1 && vert > 1) {
+                headerOverlaps.push({ a: a.sel, b: b.sel, overlapWidthPx: Math.round(horiz), overlapHeightPx: Math.round(vert) });
+              }
+            }
+          }
+        }
+
         return {
           bodyText,
           overflowPx,
           totalImgs: imgs.length,
           brokenImgs,
+          missingAltCount,
           cloudflareImgs,
+          seo,
+          headingCount,
+          interactiveCount,
+          headerOverlaps,
+          headerClippedRight,
           cspViolations: window.__demoCspViolations || []
         };
-      });
+      }, check.path.startsWith("/studio") || check.path.startsWith("/owner-preview"));
+
+      // Keyboard Tab check for focusability on non-error load
+      await page.keyboard.press("Tab").catch(() => {});
+      const activeTag = await page.evaluate(() => document.activeElement?.tagName || "").catch(() => "");
 
       cspViolations.push(...audit.cspViolations);
       const lowerBody = audit.bodyText.toLowerCase();
@@ -281,9 +377,12 @@ async function main() {
         lowerBody.includes(needle.toLowerCase())
       );
       const cloudflareOk = !check.expectCloudflareImg || audit.cloudflareImgs > 0;
+      const expectsSeoHead = check.group === "reader" && check.key !== "reader-author-profile";
+      const seoOk = !expectsSeoHead || Boolean(audit.seo.title && audit.seo.title.length > 3);
+      const headerOverlapOk = audit.headerOverlaps.length === 0 && audit.headerClippedRight.length === 0;
 
-      const screenshotRel = `screenshots/${vp.name}-${check.key}.png`;
-      await page.screenshot({ path: path.join(OUT_DIR, screenshotRel), fullPage: true });
+      const screenshotRel = `${vp.name}-${check.key}.png`;
+      await page.screenshot({ path: path.join(SCREENSHOT_DIR, screenshotRel), fullPage: true });
 
       const passed =
         !loadError &&
@@ -292,6 +391,8 @@ async function main() {
         hasWatermark &&
         forbiddenMatched.length === 0 &&
         cloudflareOk &&
+        seoOk &&
+        headerOverlapOk &&
         audit.overflowPx <= 1 &&
         audit.brokenImgs.length === 0 &&
         pageErrors.length === 0 &&
@@ -310,6 +411,14 @@ async function main() {
         hasExpectedText,
         hasWatermark,
         forbiddenMatched,
+        seo: audit.seo,
+        seoOk,
+        headingCount: audit.headingCount,
+        interactiveCount: audit.interactiveCount,
+        keyboardActiveTagAfterTab: activeTag,
+        headerOverlaps: audit.headerOverlaps,
+        headerClippedRight: audit.headerClippedRight,
+        missingAltCount: audit.missingAltCount,
         overflowPx: audit.overflowPx,
         totalImgs: audit.totalImgs,
         cloudflareLoadedCount: audit.cloudflareImgs,
@@ -319,7 +428,7 @@ async function main() {
         pageErrorsCount: pageErrors.length,
         consoleErrorsCount: consoleErrors.length,
         failedRequestsCount: failedRequests.length,
-        screenshot: screenshotRel,
+        screenshot: path.relative(process.cwd(), path.join(SCREENSHOT_DIR, screenshotRel)),
         result: passed ? "PASS" : "FAIL",
         diagnostics: {
           loadError,
@@ -335,7 +444,7 @@ async function main() {
 
       results.push(row);
       console.log(
-        `[${row.result}] ${vp.name.padEnd(6)} ${check.key.padEnd(32)} overflow=${row.overflowPx}px cf=${row.cloudflareLoadedCount} broken=${row.brokenImgsCount} 402=${row.http402Count} errs=${row.pageErrorsCount}/${row.consoleErrorsCount}`
+        `[${row.result}] ${vp.name.padEnd(6)} ${check.key.padEnd(32)} overflow=${row.overflowPx}px overlap=${row.headerOverlaps.length} clip=${row.headerClippedRight.length} cf=${row.cloudflareLoadedCount} broken=${row.brokenImgsCount} errs=${row.pageErrorsCount}/${row.consoleErrorsCount}`
       );
       await page.close();
     }

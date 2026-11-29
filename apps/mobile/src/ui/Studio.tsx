@@ -250,6 +250,8 @@ function StudioShellInner({
   const pathname = usePathname();
   const desktop=width>=breakpoints.tablet;
   const tablet = width >= 640 && width < breakpoints.tablet;
+  const compactHeader = width < 1024;
+  const narrowMobile = width < 480;
 
   // Preferences & Layout State
   const {
@@ -378,8 +380,8 @@ function StudioShellInner({
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       {/* 1. GLOBAL TOP UTILITY BAR (UX-CONV-01D) */}
-      <View style={[styles.topUtilityBar, !desktop && styles.topUtilityBarMobile]}>
-        <View style={[styles.topBarLeft, !desktop && styles.topBarLeftMobile]}>
+      <View style={[styles.topUtilityBar, compactHeader && styles.topUtilityBarMobile]}>
+        <View style={[styles.topBarLeft, compactHeader && styles.topBarLeftMobile]}>
           {/* Hamburger button for navigation sidebar / drawer */}
           <Pressable
             style={styles.menuIconBtn}
@@ -406,20 +408,22 @@ function StudioShellInner({
           </Pressable>
 
           {/* Staging / Production Environment Indicator (UX-CONV-01Q) */}
-          <View style={styles.envIndicatorBadge}>
-            <Text style={styles.envIndicatorText}>STAGING</Text>
-          </View>
+          {!narrowMobile && (
+            <View style={styles.envIndicatorBadge}>
+              <Text style={styles.envIndicatorText}>STAGING</Text>
+            </View>
+          )}
         </View>
 
         {/* Global Search / Command Bar Launcher (UX-CONV-01H & UX-CONV-01I) */}
         <Pressable
-          style={[styles.searchBarTrigger, !desktop && styles.searchBarTriggerMobile]}
+          style={[styles.searchBarTrigger, compactHeader && styles.searchBarTriggerMobile]}
           onPress={() => setCommandPaletteOpen(true)}
           accessibilityRole="button"
           accessibilityLabel="Search or trigger command palette"
         >
           <Text style={styles.searchIcon}>🔍</Text>
-          {desktop && (
+          {!compactHeader && (
             <>
               <Text style={styles.searchPlaceholder}>Search stories, staff, invoices... (⌘K)</Text>
               <View style={styles.kbdKey}>
@@ -429,15 +433,15 @@ function StudioShellInner({
           )}
         </Pressable>
 
-        <View style={[styles.topBarRight, !desktop && styles.topBarRightMobile]}>
+        <View style={[styles.topBarRight, compactHeader && styles.topBarRightMobile]}>
           {/* Quick Create (+ Create) Menu (UX-CONV-01J) */}
           <Pressable
-            style={styles.quickCreateBtn}
+            style={[styles.quickCreateBtn, narrowMobile && styles.quickCreateBtnMobile]}
             onPress={() => setQuickCreateOpen(true)}
             accessibilityRole="button"
             accessibilityLabel="Create new record"
           >
-            <Text style={styles.quickCreateText}>+ Create</Text>
+            <Text style={styles.quickCreateText}>{narrowMobile ? "+" : "+ Create"}</Text>
           </Pressable>
 
           {/* Operational Notification Bell Inbox (UX-CONV-01K) */}
@@ -456,7 +460,7 @@ function StudioShellInner({
           </Pressable>
 
           {/* Table Density Toggle (UX-CONV-01O) */}
-          {desktop && (
+          {!compactHeader && (
             <Pressable
               style={styles.densityToggleBtn}
               onPress={toggleTableDensity}
@@ -479,7 +483,7 @@ function StudioShellInner({
             <View style={styles.userAvatar}>
               <Text style={styles.userAvatarText}>{initials}</Text>
             </View>
-            {desktop && (
+            {!compactHeader && (
               <View style={styles.userMeta}>
                 <Text style={styles.userNameText} numberOfLines={1}>
                   {displayName}
@@ -1117,6 +1121,7 @@ const styles = StyleSheet.create({
     flex: 1,
     maxWidth: 420,
     height: 36,
+    overflow: "hidden",
     backgroundColor: "#162837",
     borderWidth: 1,
     borderColor: "#243E54",
@@ -1129,8 +1134,8 @@ const styles = StyleSheet.create({
   searchBarTriggerMobile: {
     flex: 0,
     maxWidth: undefined,
-    minWidth: 36,
-    paddingHorizontal: 10,
+    minWidth: 34,
+    paddingHorizontal: 8,
     justifyContent: "center"
   },
   searchIcon: { fontSize: 13 },
@@ -1149,6 +1154,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.sm
+  },
+  quickCreateBtnMobile: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    minWidth: 32,
+    alignItems: "center"
   },
   quickCreateText: { fontSize: 12, fontWeight: "800", color: "#FFFFFF" },
   notificationBellBtn: { position: "relative", padding: 6 },
