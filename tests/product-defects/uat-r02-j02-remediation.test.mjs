@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import { ensureClusterRoles } from '../database/support/canonical-schema.mjs';
 
-const PSQL_BIN = '/opt/homebrew/opt/libpq/bin/psql';
-const PG_URI = 'postgres://postgres:ephemeral-ci-only@127.0.0.1:55432/postgres';
+const PSQL_BIN = ['/opt/homebrew/opt/postgresql@16/bin/psql', '/opt/homebrew/opt/libpq/bin/psql'].find((p) => fs.existsSync(p)) ?? 'psql';
+const BASE_PG_URI = process.env.HT_DISPOSABLE_PG_BASE_URI ?? 'postgres://postgres:ephemeral-ci-only@127.0.0.1:55432';
+assert.ok(['127.0.0.1', 'localhost'].includes(new URL(BASE_PG_URI).hostname), 'disposable database tests run on loopback only');
+const UAT_DB_NAME = 'ht_uat_r02_j02_title_test';
 
 test('DEF-003: Category filter routing and accessibility contract', () => {
   const indexPath = path.resolve('apps/mobile/app/(reader)/index.tsx');
@@ -17,9 +20,10 @@ test('DEF-003: Category filter routing and accessibility contract', () => {
   assert.ok(indexSource.includes('window.history.pushState'), 'HomeScreen must sync category changes to browser history via pushState');
   assert.ok(indexSource.includes('window.addEventListener("popstate"'), 'HomeScreen must handle browser back/forward via popstate listener');
 
-  // 2. Verify clean Web vs Native separation (avoiding dual push races)
+  // 2. Verify clean Web vs Native separation (avoiding dual push races and protecting SSR)
   assert.ok(
-    indexSource.includes('if (typeof window !== "undefined" && window.history) {') &&
+    (indexSource.includes('if (Platform.OS === "web" && typeof window !== "undefined" && window.history) {') ||
+      indexSource.includes('if (typeof window !== "undefined" && window.history) {')) &&
     indexSource.includes('} else {') &&
     indexSource.includes('router.setParams'),
     'HomeScreen must branch cleanly between window.history.pushState on web and router.setParams on native'
@@ -113,25 +117,63 @@ test('DEF-006: Story creation and editing validation contract', async () => {
 });
 
 test('DEF-006 Functional: Database RPC direct refusal on blank titles', () => {
-  const runPsql = (sql) => {
-    const cmd = `${PSQL_BIN} "${PG_URI}" -A -t -v ON_ERROR_STOP=1`;
-    return execSync(cmd, { encoding: 'utf8', input: sql });
-  };
+  const adminUri = `${BASE_PG_URI}/postgres`;
+  const testUri = `${BASE_PG_URI}/${UAT_DB_NAME}`;
+  const execSql = (uri, sql) =>
+    execSync(`${PSQL_BIN} "${uri}" -A -t -v ON_ERROR_STOP=1`, { encoding: 'utf8', input: sql });
 
-  // Direct RPC call with empty title must throw SQL exception
-  assert.throws(() => {
-    runPsql(`SELECT public.newsroom_create_story('{"title": ""}'::jsonb);`);
-  }, /Story title cannot be empty/);
+  execSql(adminUri, `DROP DATABASE IF EXISTS ${UAT_DB_NAME};`);
+  execSql(adminUri, `CREATE DATABASE ${UAT_DB_NAME};`);
+  ensureClusterRoles();
 
-  // Direct RPC call with whitespace title must throw SQL exception
-  assert.throws(() => {
-    runPsql(`SELECT public.newsroom_create_story('{"title": "   \\t  "}'::jsonb);`);
-  }, /Story title cannot be empty/);
+  try {
+    const setupSql = `
+      CREATE SCHEMA IF NOT EXISTS auth;
+      CREATE SCHEMA IF NOT EXISTS public;
+      CREATE TABLE public.staff_profiles (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text UNIQUE, display_name text, public_author_id uuid, created_at timestamptz DEFAULT now());
+      CREATE TABLE public.authors (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, created_at timestamptz DEFAULT now());
+      CREATE TABLE public.sections (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text, slug text, created_at timestamptz DEFAULT now());
+      CREATE TABLE public.stories (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(), title text NOT NULL, slug text UNIQUE, standfirst text, body_html text,
+        status text DEFAULT 'draft', workflow_status text DEFAULT 'Draft', access_policy text DEFAULT 'public',
+        author_id uuid, primary_section_id uuid, owner_staff_id uuid, assigned_editor_staff_id uuid, fact_checker_staff_id uuid,
+        desk text, topic text, country text, region text, source_notes text, internal_notes text, deadline_at timestamptz,
+        seo_title text, seo_description text, scheduled_at timestamptz, distribution jsonb DEFAULT '{}'::jsonb, ad_setting text DEFAULT 'Standard',
+        lock_version integer DEFAULT 1, last_saved_by uuid, modified_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now(), created_at timestamptz DEFAULT now()
+      );
+      CREATE TABLE public.story_revisions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), story_id uuid REFERENCES public.stories(id), revision_number integer NOT NULL, title text, body_html text, editor_id uuid, change_summary text, created_at timestamptz DEFAULT now());
+      CREATE TABLE public.story_lifecycle_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), story_id uuid REFERENCES public.stories(id), from_status text, to_status text, actor_staff_id uuid, reason text, created_at timestamptz DEFAULT now());
+      CREATE TABLE public.story_autosaves (story_id uuid PRIMARY KEY REFERENCES public.stories(id), title text, standfirst text, body_html text, saved_by uuid, lock_version integer, saved_at timestamptz DEFAULT now());
+      CREATE TABLE public.audit_logs (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_staff_id uuid, action text, target_table text, target_id uuid, metadata jsonb, created_at timestamptz DEFAULT now());
+      CREATE OR REPLACE FUNCTION public.newsroom_current_staff_id_basic() RETURNS uuid LANGUAGE sql AS $$ SELECT gen_random_uuid(); $$;
+      CREATE OR REPLACE FUNCTION public.newsroom_has_capability(p_cap text) RETURNS boolean LANGUAGE sql AS $$ SELECT true; $$;
+      CREATE OR REPLACE FUNCTION public.newsroom_can_edit_story(p_story_id uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT true; $$;
+      CREATE OR REPLACE FUNCTION public.newsroom_safe_editor_text(p_text text) RETURNS text LANGUAGE sql AS $$ SELECT p_text; $$;
+    `;
+    execSql(testUri, setupSql);
+    const migrationSql = fs.readFileSync(
+      path.resolve('supabase/migrations/20261102160000_ht_mvp_r3_story_title_authority.sql'),
+      'utf8'
+    );
+    execSql(testUri, migrationSql);
 
-  // Direct RPC call with null title must throw SQL exception
-  assert.throws(() => {
-    runPsql(`SELECT public.newsroom_create_story('{"title": null}'::jsonb);`);
-  }, /Story title cannot be empty/);
+    // Direct RPC call with empty title must throw SQL exception
+    assert.throws(() => {
+      execSql(testUri, `SELECT public.newsroom_create_story('{"title": ""}'::jsonb);`);
+    }, /Story title cannot be empty/);
+
+    // Direct RPC call with whitespace title must throw SQL exception
+    assert.throws(() => {
+      execSql(testUri, `SELECT public.newsroom_create_story('{"title": "   \\t  "}'::jsonb);`);
+    }, /Story title cannot be empty/);
+
+    // Direct RPC call with null title must throw SQL exception
+    assert.throws(() => {
+      execSql(testUri, `SELECT public.newsroom_create_story('{"title": null}'::jsonb);`);
+    }, /Story title cannot be empty/);
+  } finally {
+    execSql(adminUri, `DROP DATABASE IF EXISTS ${UAT_DB_NAME} WITH (FORCE);`);
+  }
 });
 
 test('Cards & Search: Navigable link identities and href attributes', () => {

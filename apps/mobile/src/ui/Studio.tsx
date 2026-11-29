@@ -18,6 +18,7 @@ import { breakpoints, colors, layout, radius, spacing } from "../theme/tokens";
 import { services } from "../services";
 import { useAsync } from "../hooks/useAsync";
 import { HealthTimesBrand } from "./Brand";
+import { headingProps } from "./a11y";
 import {
   StudioPreferencesProvider,
   useStudioPreferences,
@@ -403,6 +404,7 @@ function StudioShellInner({
             style={styles.topBrandPressable}
             onPress={() => router.push("/studio" as never)}
             accessibilityRole="button"
+            accessibilityLabel="HealthTimes Studio home"
           >
             <HealthTimesBrand inverse compact studio />
           </Pressable>
@@ -669,6 +671,8 @@ function StudioShellInner({
                               !itemAllowed && styles.navItemLocked
                             ]}
                             onPress={() => router.push(item.path as never)}
+                            accessibilityRole="button"
+                            accessibilityLabel={item.label}
                             accessibilityState={{ selected: isCurrent }}
                           >
                             <Text
@@ -725,7 +729,11 @@ function StudioShellInner({
                   <View key={crumb.label + idx} style={styles.breadcrumbSegment}>
                     {idx > 0 && <Text style={styles.breadcrumbSep}>/</Text>}
                     {crumb.path && !isLast ? (
-                      <Pressable onPress={() => router.push(crumb.path as never)}>
+                      <Pressable
+                        onPress={() => router.push(crumb.path as never)}
+                        accessibilityRole="link"
+                        accessibilityLabel={crumb.label}
+                      >
                         <Text style={styles.breadcrumbLink}>{crumb.label}</Text>
                       </Pressable>
                     ) : (
@@ -745,7 +753,7 @@ function StudioShellInner({
           {/* Workspace Body */}
           <View style={styles.content}>
             <View style={styles.pageHeaderBox}>
-              <Text style={styles.title}>{title}</Text>
+              <Text {...headingProps(1)} style={styles.title}>{title}</Text>
               <Text style={styles.subtitle}>
                 {subtitle ??
                   "Operational workspace. Production metrics, permissions, and publishing authority appear only from certified services."}
@@ -763,11 +771,17 @@ function StudioShellInner({
           <Pressable
             style={styles.drawerBackdropPress}
             onPress={() => setMobileDrawerOpen(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss navigation drawer"
           />
           <View style={styles.drawerSheet}>
             <View style={styles.drawerHeader}>
               <HealthTimesBrand inverse compact studio />
-              <Pressable onPress={() => setMobileDrawerOpen(false)}>
+              <Pressable
+                onPress={() => setMobileDrawerOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close navigation drawer"
+              >
                 <Text style={styles.drawerCloseText}>✕</Text>
               </Pressable>
             </View>
@@ -964,7 +978,7 @@ export function StudioAuthorityGate({ children }: PropsWithChildren) {
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY</Text>
-        <Text style={styles.accessGateTitle}>Checking Newsroom session…</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>Checking Newsroom session…</Text>
       </View>
     );
   }
@@ -974,7 +988,7 @@ export function StudioAuthorityGate({ children }: PropsWithChildren) {
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY REQUIRED</Text>
-        <Text style={styles.accessGateTitle}>This Studio communication module is locked.</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>This Studio communication module is locked.</Text>
         <Text style={styles.accessGateText}>
           {snapshot?.reason ?? authorization.error?.message ?? "No server-authorized Newsroom session is available."}
         </Text>
@@ -997,7 +1011,7 @@ export function StudioAccessGate({
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY</Text>
-        <Text style={styles.accessGateTitle}>Checking capability…</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>Checking capability…</Text>
       </View>
     );
   }
@@ -1008,7 +1022,7 @@ export function StudioAccessGate({
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY REQUIRED</Text>
-        <Text style={styles.accessGateTitle}>This Studio module is locked.</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>This Studio module is locked.</Text>
         <View style={styles.capabilityRow}>
           <Text style={styles.capabilityLabel}>Required capability</Text>
           <Text style={styles.capabilityValue}>{capability}</Text>
@@ -1037,7 +1051,7 @@ export function StudioAnyCapabilityGate({
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY</Text>
-        <Text style={styles.accessGateTitle}>Checking capability…</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>Checking capability…</Text>
       </View>
     );
   }
@@ -1048,7 +1062,7 @@ export function StudioAnyCapabilityGate({
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY REQUIRED</Text>
-        <Text style={styles.accessGateTitle}>This Studio module is locked.</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>This Studio module is locked.</Text>
         <View style={styles.capabilityRow}>
           <Text style={styles.capabilityLabel}>Required capability (any of)</Text>
           {capabilities.map((cap) => (

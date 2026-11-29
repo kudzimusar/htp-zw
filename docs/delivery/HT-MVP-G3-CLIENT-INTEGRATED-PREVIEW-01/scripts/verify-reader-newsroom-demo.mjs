@@ -304,7 +304,8 @@ async function main() {
           canonical: document.querySelector('link[rel="canonical"]')?.getAttribute("href") || "",
           robots: document.querySelector('meta[name="robots"]')?.getAttribute("content") || ""
         };
-        const headingCount = document.querySelectorAll('h1, h2, [role="heading"]').length;
+        const headingCount = document.querySelectorAll('h1, h2, h3, h4, [role="heading"]').length;
+        const h1Count = document.querySelectorAll('h1').length;
         const interactiveCount = document.querySelectorAll('a, button, [role="button"], input').length;
 
         // Check Studio top utility bar bounding-box collisions AND viewport right-edge clipping
@@ -356,6 +357,7 @@ async function main() {
           cloudflareImgs,
           seo,
           headingCount,
+          h1Count,
           interactiveCount,
           headerOverlaps,
           headerClippedRight,
@@ -377,8 +379,9 @@ async function main() {
         lowerBody.includes(needle.toLowerCase())
       );
       const cloudflareOk = !check.expectCloudflareImg || audit.cloudflareImgs > 0;
-      const expectsSeoHead = check.group === "reader" && check.key !== "reader-author-profile";
+      const expectsSeoHead = check.group === "reader";
       const seoOk = !expectsSeoHead || Boolean(audit.seo.title && audit.seo.title.length > 3);
+      const headingOk = audit.headingCount >= 1 && audit.h1Count >= 1;
       const headerOverlapOk = audit.headerOverlaps.length === 0 && audit.headerClippedRight.length === 0;
 
       const screenshotRel = `${vp.name}-${check.key}.png`;
@@ -392,6 +395,7 @@ async function main() {
         forbiddenMatched.length === 0 &&
         cloudflareOk &&
         seoOk &&
+        headingOk &&
         headerOverlapOk &&
         audit.overflowPx <= 1 &&
         audit.brokenImgs.length === 0 &&
@@ -413,7 +417,9 @@ async function main() {
         forbiddenMatched,
         seo: audit.seo,
         seoOk,
+        headingOk,
         headingCount: audit.headingCount,
+        h1Count: audit.h1Count,
         interactiveCount: audit.interactiveCount,
         keyboardActiveTagAfterTab: activeTag,
         headerOverlaps: audit.headerOverlaps,
@@ -444,10 +450,136 @@ async function main() {
 
       results.push(row);
       console.log(
-        `[${row.result}] ${vp.name.padEnd(6)} ${check.key.padEnd(32)} overflow=${row.overflowPx}px overlap=${row.headerOverlaps.length} clip=${row.headerClippedRight.length} cf=${row.cloudflareLoadedCount} broken=${row.brokenImgsCount} errs=${row.pageErrorsCount}/${row.consoleErrorsCount}`
+        `[${row.result}] ${vp.name.padEnd(6)} ${check.key.padEnd(32)} overflow=${row.overflowPx}px overlap=${row.headerOverlaps.length} clip=${row.headerClippedRight.length} h1=${row.h1Count}/${row.headingCount} cf=${row.cloudflareLoadedCount} broken=${row.brokenImgsCount} errs=${row.pageErrorsCount}/${row.consoleErrorsCount}`
       );
       await page.close();
     }
+    await context.close();
+  }
+
+  // Interactive R3 Flow: persona switching, refresh, back/forward, and /studio query immunity across desktop, tablet, mobile
+  const interactiveChecks = [];
+  for (const vp of VIEWPORTS) {
+    const context = await browser.newContext({
+      viewport: { width: vp.width, height: vp.height },
+      deviceScaleFactor: 1
+    });
+    const page = await context.newPage();
+    const pageErrors = [];
+    const consoleErrors = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") consoleErrors.push(msg.text());
+    });
+
+    let passed = true;
+    const steps = [];
+    try {
+      await page.goto(`${BASE_URL}/owner-preview/studio?persona=reporter`, {
+        waitUntil: "domcontentloaded",
+        timeout: 30000
+      });
+      await page.waitForTimeout(800);
+      const initialText = await page.evaluate(() => document.body?.innerText || "");
+      steps.push({
+        step: "direct-entry-reporter",
+        url: page.url(),
+        hasWatermark: initialText.includes(WATERMARK),
+        hasReporter: initialText.includes("Reporter / Journalist")
+      });
+
+      const editorPill = page.getByRole("button", { name: "Switch preview persona to Editor-in-Chief" });
+      await editorPill.click();
+      await page.waitForTimeout(400);
+      const afterEditorText = await page.evaluate(() => document.body?.innerText || "");
+      steps.push({
+        step: "switch-to-editor",
+        url: page.url(),
+        hasWatermark: afterEditorText.includes(WATERMARK),
+        hasEditor: afterEditorText.includes("Editor-in-Chief")
+      });
+
+      const reporterPill = page.getByRole("button", { name: "Switch preview persona to Reporter / Journalist" });
+      await reporterPill.click();
+      await page.waitForTimeout(400);
+
+      await page.reload({ waitUntil: "domcontentloaded", timeout: 30000 });
+      await page.waitForTimeout(800);
+      const afterReloadText = await page.evaluate(() => document.body?.innerText || "");
+      steps.push({
+        step: "reload-preserves-reporter",
+        url: page.url(),
+        hasWatermark: afterReloadText.includes(WATERMARK),
+        hasReporter: afterReloadText.includes("Reporter / Journalist")
+      });
+
+      await page.goBack({ waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => {});
+      await page.waitForTimeout(400);
+      const afterBackText = await page.evaluate(() => document.body?.innerText || "");
+      steps.push({
+        step: "back-to-editor",
+        url: page.url(),
+        hasEditor: afterBackText.includes("Editor-in-Chief")
+      });
+
+      await page.goForward({ waitUntil: "domcontentloaded", timeout: 30000 }).catch(() => {});
+      await page.waitForTimeout(400);
+      const afterForwardText = await page.evaluate(() => document.body?.innerText || "");
+      steps.push({
+        step: "forward-to-reporter",
+        url: page.url(),
+        hasReporter: afterForwardText.includes("Reporter / Journalist")
+      });
+
+      // Verify /studio remains completely independent of Preview query params
+      await page.goto(`${BASE_URL}/studio/finance?persona=owner`, {
+        waitUntil: "domcontentloaded",
+        timeout: 30000
+      });
+      await page.waitForTimeout(800);
+      const studioText = await page.evaluate(() => document.body?.innerText || "");
+      steps.push({
+        step: "studio-ignores-persona-param",
+        url: page.url(),
+        locked: studioText.includes("SERVER AUTHORITY REQUIRED"),
+        noSampleLeak: !studioText.includes("Sample Presentation Data")
+      });
+
+      passed =
+        pageErrors.length === 0 &&
+        consoleErrors.length === 0 &&
+        steps[0].hasWatermark &&
+        steps[0].hasReporter &&
+        steps[1].hasWatermark &&
+        steps[1].hasEditor &&
+        steps[1].url.includes("persona=editor") &&
+        steps[2].hasWatermark &&
+        steps[2].hasReporter &&
+        steps[2].url.includes("persona=reporter") &&
+        steps[3].hasEditor &&
+        steps[3].url.includes("persona=editor") &&
+        steps[4].hasReporter &&
+        steps[4].url.includes("persona=reporter") &&
+        steps[5].locked &&
+        steps[5].noSampleLeak;
+    } catch (err) {
+      passed = false;
+      steps.push({ step: "exception", error: String(err) });
+    }
+
+    interactiveChecks.push({
+      viewport: vp.name,
+      result: passed ? "PASS" : "FAIL",
+      pageErrorsCount: pageErrors.length,
+      consoleErrorsCount: consoleErrors.length,
+      pageErrors,
+      consoleErrors,
+      steps
+    });
+    console.log(
+      `[${passed ? "PASS" : "FAIL"}] ${vp.name.padEnd(6)} interactive-persona-hydration-nav errs=${pageErrors.length}/${consoleErrors.length}`
+    );
+    await page.close();
     await context.close();
   }
 
@@ -455,20 +587,28 @@ async function main() {
 
   const passCount = results.filter((r) => r.result === "PASS").length;
   const failCount = results.filter((r) => r.result === "FAIL").length;
+  const interactivePassCount = interactiveChecks.filter((r) => r.result === "PASS").length;
+  const interactiveFailCount = interactiveChecks.filter((r) => r.result === "FAIL").length;
   const summary = {
     executedAt: new Date().toISOString(),
     baseUrl: BASE_URL,
     totals: {
       pass: passCount,
       fail: failCount,
-      total: results.length
+      total: results.length,
+      interactivePass: interactivePassCount,
+      interactiveFail: interactiveFailCount,
+      interactiveTotal: interactiveChecks.length
     },
-    results
+    results,
+    interactiveChecks
   };
 
   fs.writeFileSync(RESULTS_FILE, JSON.stringify(summary, null, 2) + "\n");
-  console.log(`\nDemo browser verification: ${passCount}/${results.length} PASS (${failCount} FAIL)`);
-  if (failCount > 0) {
+  console.log(
+    `\nDemo browser verification: ${passCount}/${results.length} PASS (${failCount} FAIL) | Interactive persona suite: ${interactivePassCount}/${interactiveChecks.length} PASS`
+  );
+  if (failCount > 0 || interactiveFailCount > 0) {
     process.exitCode = 1;
   }
 }

@@ -482,6 +482,7 @@ export default function HomeScreen() {
 
       {hero ? <HeroStory story={hero} /> : (
         <EmptyState
+          headingLevel={1}
           title={activeFilter==="premium" ? "HealthTimes Premium" : "No stories in this Home view"}
           message={
             activeFilter==="premium"

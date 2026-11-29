@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadTs } from "./ts-module-loader.mjs";
+import { assertIsolatedWorktreeIntegrity } from "./support/worktree-guard.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
@@ -170,11 +171,7 @@ test("HT-NR-05D-A Invariant: Remote parent authority is exact fd0b999d6169a62491
 });
 
 test("HT-NR-05D-A Invariant: Primary repository is untouched", () => {
-  const primaryRepo = "/Users/shadreckmusarurwa/Project AI/htp-zw";
-  if (fs.existsSync(primaryRepo)) {
-    const status = execSync("git status --porcelain", { cwd: primaryRepo, encoding: "utf8" }).trim();
-    assert.strictEqual(status, "", `Primary repository must be clean, found:\n${status}`);
-  }
+  assertIsolatedWorktreeIntegrity(repoRoot);
 });
 
 test("HT-NR-05D-A Invariant: Reader Live route consumes canonical services.live contract", () => {

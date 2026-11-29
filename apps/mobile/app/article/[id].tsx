@@ -19,6 +19,7 @@ import { parseArticleContent, type ArticleContentBlock, type ArticleInline } fro
 import { ReaderDiscussionPanel } from "../../src/ui/ReaderDiscussion";
 import { READER_LAUNCH_CAPABILITIES } from "../../src/launch/reader-capabilities";
 import { ArticleSeoHead } from "../../src/seo/RouteSeoHead";
+import { headingProps } from "../../src/ui/a11y";
 import { effectiveCommerceStatus, launchCommerceEnabled, mayOpenCheckoutUrl } from "../../src/growth/purchase-policy";
 
 // Security invariant retained for frozen Reader contracts; this text is never rendered to readers.
@@ -469,7 +470,7 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
           <Text style={[styles.kicker,{color:palette.blue}]}>{story.primarySection?.name ?? "HealthTimes"}</Text>
           {story.accessPolicy==="premium" && <PremiumBadge />}
         </View>
-        <Text style={[styles.title,{color:palette.ink},tablet && styles.titleTablet,desktop && styles.titleDesktop]}>{story.title}</Text>
+        <Text {...headingProps(1)} style={[styles.title,{color:palette.ink},tablet && styles.titleTablet,desktop && styles.titleDesktop]}>{story.title}</Text>
         {!!displayStandfirst && <Text style={[styles.standfirst,{color:palette.inkMuted},desktop && styles.standfirstDesktop]}>{displayStandfirst}</Text>}
         <View style={[styles.publicationMeta,{borderTopColor:palette.border,borderBottomColor:palette.border}]}>
           <View style={styles.bylineRow}>

@@ -13,6 +13,7 @@ import { HealthTimesBrand } from "./Brand";
 import { POLICY_DRAFTS, type PolicyDraft } from "../legal/policy-drafts";
 import { RouteSeoHead } from "../seo/RouteSeoHead";
 import { ClientErrorReporting } from "../monitoring/ClientErrorReporting";
+import { headingProps, type SemanticHeadingLevel } from "./a11y";
 import { buildSignupRequest, NEWSLETTER_CONSENT_LABEL, newsletterSignupAvailable, signupResultMessage } from "../growth/newsletter-signup";
 
 // The static Expo web export renders without a request-specific viewport.
@@ -65,7 +66,7 @@ export function Page({
       <ContentWidth bottomInset={mobileTabsVisible ? 96 : 64}>
         {!!title && (
           <View style={styles.screenHeading}>
-            <Text style={[styles.screenTitle, { color: palette.ink }]}>{title}</Text>
+            <Text {...headingProps(1)} style={[styles.screenTitle, { color: palette.ink }]}>{title}</Text>
           </View>
         )}
         {children}
@@ -201,7 +202,10 @@ export function AppHeader() {
   ) : null;
 
   return (
-    <View style={[styles.header, { borderBottomColor: palette.border, backgroundColor: palette.paper }]}>
+    <View
+      role={Platform.OS === "web" ? "banner" : undefined}
+      style={[styles.header, { borderBottomColor: palette.border, backgroundColor: palette.paper }]}
+    >
       <View style={[styles.headerInner, phone && styles.phoneHeaderInner, { maxWidth: layout.contentMax, paddingHorizontal: horizontal }]}>
         <Pressable onPress={() => go("/")} style={styles.brandButton} accessibilityRole="button" accessibilityLabel="HealthTimes Home">
           <HealthTimesBrand compact={phone} palette={palette} />
@@ -220,7 +224,11 @@ export function AppHeader() {
         )}
 
         {desktop && (
-          <View style={styles.desktopNav}>
+          <View
+            role={Platform.OS === "web" ? "navigation" : undefined}
+            accessibilityLabel="Primary navigation"
+            style={styles.desktopNav}
+          >
             {nav.map(([label, path]) => (
               <Pressable
                 key={path}
@@ -246,19 +254,21 @@ export function SectionHeader({
   title,
   action,
   onAction,
-  eyebrow
+  eyebrow,
+  headingLevel = 2
 }: {
   title: string;
   action?: string;
   onAction?: () => void;
   eyebrow?: string;
+  headingLevel?: SemanticHeadingLevel;
 }) {
   const { palette } = useAppearance();
   return (
     <View style={styles.sectionHeader}>
       <View style={styles.sectionHeadingCopy}>
         {!!eyebrow && <Text style={[styles.sectionEyebrow, { color: palette.blue }]}>{eyebrow}</Text>}
-        <Text style={[styles.sectionTitle, { color: palette.ink }]}>{title}</Text>
+        <Text {...headingProps(headingLevel)} style={[styles.sectionTitle, { color: palette.ink }]}>{title}</Text>
       </View>
       {!!action && (
         <Pressable accessibilityRole="button" accessibilityLabel={action} onPress={onAction} style={styles.sectionAction}>
@@ -310,11 +320,21 @@ export function Chip({
   );
 }
 
-export function EmptyState({ title, message, action }: { title: string; message: string; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  message,
+  action,
+  headingLevel = 2
+}: {
+  title: string;
+  message: string;
+  action?: ReactNode;
+  headingLevel?: SemanticHeadingLevel;
+}) {
   const { palette } = useAppearance();
   return (
     <View style={[styles.empty, { borderColor: palette.border }]}>
-      <Text style={[styles.emptyTitle, { color: palette.ink }]}>{title}</Text>
+      <Text {...headingProps(headingLevel)} style={[styles.emptyTitle, { color: palette.ink }]}>{title}</Text>
       <Text style={[styles.emptyMessage, { color: palette.inkMuted }]}>{message}</Text>
       {action}
     </View>

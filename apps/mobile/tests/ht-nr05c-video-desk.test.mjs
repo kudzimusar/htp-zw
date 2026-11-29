@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadTs } from "./ts-module-loader.mjs";
+import { assertIsolatedWorktreeIntegrity } from "./support/worktree-guard.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
@@ -130,18 +131,7 @@ test("HT-NR-05C-B Invariant: Migration count is at least 77", () => {
 });
 
 test("HT-NR-05C Invariant: Primary repository remains untouched", () => {
-  const primaryRepo = "/Users/shadreckmusarurwa/Project AI/htp-zw";
-  if (fs.existsSync(primaryRepo)) {
-    const status = execSync("git status --porcelain", {
-      cwd: primaryRepo,
-      encoding: "utf8"
-    }).trim();
-    assert.strictEqual(
-      status,
-      "",
-      `Primary repository at ${primaryRepo} must remain pristine and untouched.`
-    );
-  }
+  assertIsolatedWorktreeIntegrity(repoRoot);
 });
 
 test("HT-NR-05C Invariant: Reader Watch and Reader Live code are frozen and untouched", () => {

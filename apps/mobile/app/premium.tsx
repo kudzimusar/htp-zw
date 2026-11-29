@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Linking, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useRouter } from "expo-router";
 import { EmptyState, LoadingBlock, Page, Section, SectionHeader } from "../src/ui/Layout";
+import { headingProps } from "../src/ui/a11y";
 import { StoryGrid } from "../src/ui/Cards";
 import { services } from "../src/services";
 import { useAsync } from "../src/hooks/useAsync";
@@ -158,7 +159,7 @@ export default function PremiumScreen(){
             <Text style={[styles.identityTag,{color:palette.inkMuted}]}>MEMBER JOURNALISM</Text>
           </View>
 
-          <Text style={[styles.title,isTablet && styles.titleTablet,{color:palette.ink}]}>
+          <Text {...headingProps(1)} style={[styles.title,isTablet && styles.titleTablet,{color:palette.ink}]}>
             Deeper reporting for readers who want the full health story.
           </Text>
           <Text style={[styles.text,{color:palette.inkMuted}]}>
