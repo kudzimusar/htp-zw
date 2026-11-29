@@ -1,15 +1,26 @@
-# `HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01` (R1 + R2 + R3 + R4) — Real-Data Integration & Exact-Head Source Acceptance
+# `HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01` (R1 + R2 + R3 + R4 + R5) — Real-Data Integration & Controlled Publication
 
 **Programme:** `HT-MVP-PUBLIC-LAUNCH-01` (`NOT_BASELINED`)  
-**Priority:** `P0` — Client delivery, exact-source convergence & real-system integration  
+**Priority:** `P0` — Final source certification before protected Preview consideration  
 **Controlling Issues:** [`#147`](https://github.com/kudzimusar/htp-zw/issues/147) (Programme), [`#152`](https://github.com/kudzimusar/htp-zw/issues/152) (G2 Dependency), [`#154`](https://github.com/kudzimusar/htp-zw/issues/154) (G3 Current Workstream)  
-**R4 Verification Date:** 29 November 2026  
-**Local R4 Branch (Unpushed):** `local/ht-mvp-g3-client-integrated-preview-01-r4` *(Isolated worktree `/Users/shadreckmusarurwa/Project AI/htp-zw-g3-r2`; Application Code SHA `afcd65d4f10a67e9b2787c31624be152e6b0ac66`; historical R2 `e6385811`, R3 `515b9121`, remote PR #159 `955e62ee5eeb8b672cfd9fc6bf0b2077b25e3ea4`, PR #160 `68473405`, PR #161 `5541e957`, and primary checkout `/Users/shadreckmusarurwa/Project AI/htp-zw` `2a1f8ad7` untouched)*  
-**Mandatory Final R4 Disposition:** **`READY_FOR_OWNER_SOURCE_PUBLICATION_AUTHORIZATION`** *(awaiting Owner **`AUTH-06: source-only push for independent review`**, exact-head hosted CI, and `@11-eleven-skm` exact-head acceptance; live authenticated G3 `publish -> approve -> Reader` workflow remains **`BLOCKED`** pending Issue `#152` G2 operational completion and `HT-FB-001` / `HT-FB-002` content freshness decisions).*
+**R5 Verification Date:** 29 November 2026  
+**Local R4 Candidate (Untouched):** `local/ht-mvp-g3-client-integrated-preview-01-r4` (`7daba0d3e59ed5d6da8cf40954e5b40dc930242c`)  
+**Local R5 Evidence Branch (Unpushed):** `local/ht-mvp-g3-client-integrated-preview-01-r5` *(Isolated worktree `/Users/shadreckmusarurwa/Project AI/htp-zw-g3-r2`; Application Code SHA `afcd65d4f10a67e9b2787c31624be152e6b0ac66`; historical R2 `e6385811`, R3 `515b9121`, R4 `7daba0d3`, remote PR #159 `955e62ee5eeb8b672cfd9fc6bf0b2077b25e3ea4`, PR #160 `68473405`, PR #161 `5541e957`, and primary checkout `/Users/shadreckmusarurwa/Project AI/htp-zw` `2a1f8ad7` untouched)*  
+**Mandatory Final R5 Recommendation:** **`BLOCKED_SOURCE_PUBLICATION_AUTHORITY`** *(Phase A source custody, zero drift, fresh read-only staging/Cloudflare `13/13 + 7/7` probe, and sealed artifact verified; remote publication held cleanly because Owner **`AUTH-06`** has not been granted; full G3 product gate remains separately **`BLOCKED`** pending Issue `#152` G2 operational completion).*
 
 ---
 
-## R4 Package Index (Current Exact-Head Source Publication & Acceptance Set — R2/R3 Preserved Immutable)
+## R5 Package Index (Current Exact-Head Publication & Acceptance Stop-Gate — R1–R4 Preserved Immutable)
+
+| Document / Artifact | Purpose |
+| :--- | :--- |
+| [`R5-EXACT-HEAD-ACCEPTANCE-RECEIPT.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R5-EXACT-HEAD-ACCEPTANCE-RECEIPT.md) | Complete 15-item R5 acceptance receipt, verified Phase A custody, missing `AUTH-06` audit, ordinary non-forced push command, live read-only checks, and `BLOCKED_SOURCE_PUBLICATION_AUTHORITY` determination |
+| [`evidence/r5-publication-authority-block.json`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r5-publication-authority-block.json) | Sanitized machine-readable Phase A–F custody, `AUTH-06` block check, `955e62ee` CI census reference, read-only Vercel `404` check, and PR `#160` merge-tree record |
+| [`evidence/r5-connectivity-probe.json`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r5-connectivity-probe.json) | Fresh `2026-11-29T10:49:42.718Z` live read-only staging (`13/13 PASS`, `0` `402`s), Cloudflare CDN (`7/7 PASS`), and WordPress (`id=33947` on `2026-11-28`) probe |
+
+---
+
+## R4 Package Index (Preserved Immutable Candidate Set — `7daba0d3`)
 
 | Document / Artifact | Purpose |
 | :--- | :--- |

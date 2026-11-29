@@ -1,0 +1,85 @@
+{
+  "unitId": "HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01-R5",
+  "programme": "HT-MVP-PUBLIC-LAUNCH-01",
+  "approvedBaselineProgress": "NOT_BASELINED",
+  "generatedAt": "2026-11-29T10:51:00Z",
+  "recommendation": "BLOCKED_SOURCE_PUBLICATION_AUTHORITY",
+  "fullG3GateStatus": "NOT_ACCEPTED_BLOCKED_BY_G2_AND_SOURCE_PUBLICATION",
+  "controllingIssues": {
+    "programme": 147,
+    "g2Dependency": 152,
+    "g2R13CommentId": 6717512314,
+    "g3Workstream": 154,
+    "pr159": 159
+  },
+  "phaseACustody": {
+    "verifiedLocalR4Branch": "local/ht-mvp-g3-client-integrated-preview-01-r4",
+    "verifiedLocalR4Sha": "7daba0d3e59ed5d6da8cf40954e5b40dc930242c",
+    "verifiedR3AppCodeSha": "afcd65d4f10a67e9b2787c31624be152e6b0ac66",
+    "verifiedRemotePr159Branch": "fix/ht-mvp-owner-uat-p0-launch-rc1",
+    "verifiedRemotePr159HeadSha": "955e62ee5eeb8b672cfd9fc6bf0b2077b25e3ea4",
+    "remoteDriftDetected": false,
+    "fastForwardCompatibleFromRemote": true,
+    "unauthorizedProtectedPathChangesSince955e62ee": 0,
+    "primaryOwnerCheckoutPath": "/Users/shadreckmusarurwa/Project AI/htp-zw",
+    "primaryOwnerCheckoutSha": "2a1f8ad7c0d1f24a6a1401c0819f6e3205a15264",
+    "sealedR4ArtifactVerified": {
+      "fileCount": 199,
+      "aggregateDigest": "b4a755d9669d69840c043d2fc13f6587829b339f877815a11a99a1ffcb94e421",
+      "buildInfoSha": "7daba0d3e59ed5d6da8cf40954e5b40dc930242c"
+    }
+  },
+  "phaseBSourcePublicationGate": {
+    "auth06Granted": false,
+    "checkedLocations": [
+      "PR#159 (13 comments, 3 reviews)",
+      "Issue#154 (46 comments)",
+      "Issue#147 (22 comments)",
+      "R5 assignment prompt (explicitly does not grant AUTH-06)"
+    ],
+    "remotePushExecuted": false,
+    "preparedNonForcedPushCommand": "git push origin 7daba0d3e59ed5d6da8cf40954e5b40dc930242c:refs/heads/fix/ht-mvp-owner-uat-p0-launch-rc1"
+  },
+  "phaseCHostedCi": {
+    "freshExactHeadCiExecuted": false,
+    "reason": "BLOCKED_SOURCE_PUBLICATION_AUTHORITY",
+    "stale955e62eeCensus": {
+      "triggered": 22,
+      "success": 7,
+      "failure": 14,
+      "skipped": 1,
+      "unresolvedAndroidTopStoriesRunId": 44832714285,
+      "unresolvedAndroidTopStoriesJobId": 136621389704
+    }
+  },
+  "phaseDIndependentReview": {
+    "reviewer": "@11-eleven-skm",
+    "r5ReviewSubmitted": false,
+    "latestHistoricalPr159ReviewId": "PRR_kwDOUS6D3c8AAAABZOwwCA",
+    "latestHistoricalReviewedSha": "4dae91fafc059f46b4fb8692ca7ad97654ba31af",
+    "priorApprovalCarriesOver": false
+  },
+  "liveReadOnlyConnectivityProbe": {
+    "probedAt": "2026-11-29T10:49:42.718Z",
+    "projectRef": "bzuvntbkevvuhfhqhkua",
+    "historical402Cleared": true,
+    "supabaseChecksPass": 13,
+    "supabaseChecksTotal": 13,
+    "cloudflareChecksPass": 7,
+    "cloudflareChecksTotal": 7,
+    "latestLiveWpPostId": 33947,
+    "latestLiveWpPostDate": "2026-11-28T18:53:26"
+  },
+  "vercelClientPreviewReadOnlyHeadCheck": {
+    "url": "https://healthtimes-client-preview.vercel.app",
+    "httpStatus": 404,
+    "xVercelError": "DEPLOYMENT_NOT_FOUND",
+    "vercelMutatedOrDeployed": false
+  },
+  "pr160MergeTreeAtR4": {
+    "pr160HeadSha": "684734057b0dd3a04d69e85fc2d0ae7534dfc2f2",
+    "treeSha": "d8963c0b0ebc88276b0c0b959d5816f9d1125e9d",
+    "conflicts": 0,
+    "rebasedOrMerged": false
+  }
+}

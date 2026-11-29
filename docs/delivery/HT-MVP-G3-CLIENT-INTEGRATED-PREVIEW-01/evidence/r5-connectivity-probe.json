@@ -1,0 +1,300 @@
+{
+  "probedAt": "2026-11-29T10:49:42.718Z",
+  "projectRef": "bzuvntbkevvuhfhqhkua",
+  "historical402Cleared": true,
+  "totals": {
+    "supabasePass": 13,
+    "supabaseTotal": 13,
+    "cloudflarePass": 7,
+    "cloudflareTotal": 7
+  },
+  "supabaseChecks": [
+    {
+      "name": "postgrest-sections-public",
+      "layer": "PostgREST",
+      "method": "GET",
+      "endpoint": "/rest/v1/sections?<redacted-or-query>",
+      "httpStatus": 200,
+      "expectedStatuses": [
+        200
+      ],
+      "latencyMs": 1256,
+      "category": "PASS",
+      "summary": "array_len_0"
+    },
+    {
+      "name": "postgrest-stories-unauth-fail-closed",
+      "layer": "PostgREST",
+      "method": "GET",
+      "endpoint": "/rest/v1/stories?<redacted-or-query>",
+      "httpStatus": 401,
+      "expectedStatuses": [
+        401,
+        403
+      ],
+      "latencyMs": 1236,
+      "category": "PASS",
+      "summary": "error_code_42501"
+    },
+    {
+      "name": "rpc-ag05-public-feed-rows",
+      "layer": "PostgREST-RPC",
+      "method": "POST",
+      "endpoint": "/rest/v1/rpc/ag05_public_feed_rows",
+      "httpStatus": 200,
+      "expectedStatuses": [
+        200
+      ],
+      "latencyMs": 2427,
+      "category": "PASS",
+      "summary": "array_len_2"
+    },
+    {
+      "name": "rpc-ag05-public-feed-documents",
+      "layer": "PostgREST-RPC",
+      "method": "POST",
+      "endpoint": "/rest/v1/rpc/ag05_public_feed_documents",
+      "httpStatus": 200,
+      "expectedStatuses": [
+        200
+      ],
+      "latencyMs": 2588,
+      "category": "PASS",
+      "summary": "array_len_3"
+    },
+    {
+      "name": "rpc-ag05-hospaz-direct-ad-preview",
+      "layer": "PostgREST-RPC",
+      "method": "POST",
+      "endpoint": "/rest/v1/rpc/ag05_hospaz_direct_ad_preview",
+      "httpStatus": 200,
+      "expectedStatuses": [
+        200
+      ],
+      "latencyMs": 1323,
+      "category": "PASS",
+      "summary": "ok"
+    },
+    {
+      "name": "rpc-ag05-resolve-public-path",
+      "layer": "PostgREST-RPC",
+      "method": "POST",
+      "endpoint": "/rest/v1/rpc/ag05_resolve_public_path",
+      "httpStatus": 200,
+      "expectedStatuses": [
+        200
+      ],
+      "latencyMs": 1234,
+      "category": "PASS",
+      "summary": "ok"
+    },
+    {
+      "name": "rpc-newsroom-public-published-stories",
+      "layer": "PostgREST-RPC",
+      "method": "POST",
+      "endpoint": "/rest/v1/rpc/newsroom_public_published_stories",
+      "httpStatus": 200,
+      "expectedStatuses": [
+        200
+      ],
+      "latencyMs": 1274,
+      "category": "PASS",
+      "summary": "array_len_5"
+    },
+    {
+      "name": "rpc-newsroom-current-context-unauth-fail-closed",
+      "layer": "PostgREST-RPC",
+      "method": "POST",
+      "endpoint": "/rest/v1/rpc/newsroom_current_context",
+      "httpStatus": 401,
+      "expectedStatuses": [
+        401,
+        403
+      ],
+      "latencyMs": 1233,
+      "category": "PASS",
+      "summary": "error_code_42501"
+    },
+    {
+      "name": "auth-health",
+      "layer": "GoTrue-Auth",
+      "method": "GET",
+      "endpoint": "/auth/v1/health",
+      "httpStatus": 200,
+      "expectedStatuses": [
+        200
+      ],
+      "latencyMs": 1025,
+      "category": "PASS",
+      "summary": "version_v2.199.0"
+    },
+    {
+      "name": "auth-settings",
+      "layer": "GoTrue-Auth",
+      "method": "GET",
+      "endpoint": "/auth/v1/settings",
+      "httpStatus": 200,
+      "expectedStatuses": [
+        200
+      ],
+      "latencyMs": 1025,
+      "category": "PASS",
+      "summary": "ok"
+    },
+    {
+      "name": "auth-user-unauth-fail-closed",
+      "layer": "GoTrue-Auth",
+      "method": "GET",
+      "endpoint": "/auth/v1/user",
+      "httpStatus": 401,
+      "expectedStatuses": [
+        401
+      ],
+      "latencyMs": 1023,
+      "category": "PASS",
+      "summary": "error_code_401"
+    },
+    {
+      "name": "storage-buckets",
+      "layer": "Storage",
+      "method": "GET",
+      "endpoint": "/storage/v1/bucket",
+      "httpStatus": 200,
+      "expectedStatuses": [
+        200
+      ],
+      "latencyMs": 848,
+      "category": "PASS",
+      "summary": "array_len_0"
+    },
+    {
+      "name": "storage-migrated-media-list",
+      "layer": "Storage",
+      "method": "POST",
+      "endpoint": "/storage/v1/object/list/migrated-media",
+      "httpStatus": 200,
+      "expectedStatuses": [
+        200
+      ],
+      "latencyMs": 873,
+      "category": "PASS",
+      "summary": "array_len_0"
+    }
+  ],
+  "cloudflareMedia": [
+    {
+      "id": "media-1",
+      "slug": "zimbabwe-strengthens-social-contracting-as-hiv-donor-funding-shrinks",
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback",
+      "contentType": "image/jpeg",
+      "contentLength": 185556,
+      "latencyMs": 329,
+      "result": "PASS"
+    },
+    {
+      "id": "media-2",
+      "slug": "ahf-urges-zimbabwe-to-join-borrowers-forum-amid-debt-crisis",
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback",
+      "contentType": "image/jpeg",
+      "contentLength": 182295,
+      "latencyMs": 199,
+      "result": "PASS"
+    },
+    {
+      "id": "media-3",
+      "slug": "africa-cdc-ebola-contact-tracing-community-deaths-drc",
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback",
+      "contentType": "image/jpeg",
+      "contentLength": 151328,
+      "latencyMs": 147,
+      "result": "PASS"
+    },
+    {
+      "id": "media-4",
+      "slug": "meet-dr-neddy-zimbabwes-fourth-female-orthopaedic-surgeon",
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback",
+      "contentType": "image/png",
+      "contentLength": 843586,
+      "latencyMs": 374,
+      "result": "PASS"
+    },
+    {
+      "id": "media-5",
+      "slug": "chief-nyamaropa-orders-woman-to-pay-cow-over-alleged-hiv-transmission",
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback",
+      "contentType": "image/jpeg",
+      "contentLength": 88575,
+      "latencyMs": 118,
+      "result": "PASS"
+    },
+    {
+      "id": "media-6",
+      "slug": "fiji-hiv-emergency-epidemic-spreads-beyond-drug-users",
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback",
+      "contentType": "image/png",
+      "contentLength": 2168067,
+      "latencyMs": 665,
+      "result": "PASS"
+    },
+    {
+      "id": "media-7",
+      "slug": "not-in-my-constituency-zimbabwe-teenage-pregnancy-tags",
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback",
+      "contentType": "image/jpeg",
+      "contentLength": 460879,
+      "latencyMs": 265,
+      "result": "PASS"
+    }
+  ],
+  "liveWordPressFreshness": {
+    "reachable": true,
+    "httpStatus": 200,
+    "latestPublishedAt": "2026-11-28T18:53:26",
+    "posts": [
+      {
+        "id": 33947,
+        "date": "2026-11-28T18:53:26",
+        "modified": "2026-11-28T18:53:26",
+        "slug": "chirumhanzu-95-percent-viral-suppression-children-hiv"
+      },
+      {
+        "id": 33942,
+        "date": "2026-11-27T23:31:42",
+        "modified": "2026-11-27T23:31:42",
+        "slug": "boarding-house-rural-girls-hiv-risks-zimbabwe"
+      },
+      {
+        "id": 33937,
+        "date": "2026-11-27T17:40:14",
+        "modified": "2026-11-27T17:40:14",
+        "slug": "parirenyatwa-s-a-l-t-africa-commemorate-world-prematurity-day"
+      },
+      {
+        "id": 33930,
+        "date": "2026-11-26T08:53:17",
+        "modified": "2026-11-27T16:51:31",
+        "slug": "divine-ndlukula-challenges-corporates-to-support-persons-with-disabilities"
+      },
+      {
+        "id": 33924,
+        "date": "2026-11-25T16:54:07",
+        "modified": "2026-11-25T20:13:43",
+        "slug": "zimbabwe-deploys-71-x-ray-machines-in-tb-detection-drive"
+      }
+    ]
+  }
+}
