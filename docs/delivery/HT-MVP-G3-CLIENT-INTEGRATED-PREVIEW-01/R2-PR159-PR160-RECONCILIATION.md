@@ -65,3 +65,18 @@
    Verify `R7-B2` (`wp-author-attribution.ts`), `offline-network-guard.mjs`, `build-provenance.js`, A1/A2/A3 fixes, and PR #160's 17 files are all intact (`git diff --name-only`), then re-run CI & full G3 + Continuity tests before any Owner merge approval.
 4. **Stage 3 (Governance PR #161):** Handle independently on `main` per 11-11 Tech standard (`PR #16`).
 5. **Stage 4 (Post-Rebase G5/G6 Handover):** Track `H-1` through `H-4` (`/?p=<id>` shortlinks, `account_deletion_due_requests` RPC, B1 deletion patch) as separate gate-scoped commits under G5/G6, never bundled silently into G3.
+
+---
+
+## 5. R3 Final Consolidation Re-Evaluation (`CODE_SHA_R3 = afcd65d4` vs PR #160 `68473405`)
+
+Re-verified against all 7 integration domains after closing R3 P0-1 through P0-4:
+
+- **Merge-Tree & Overlap:** `comm -12` between `4fa9768a..afcd65d4` (`27` code/test files outside `docs/delivery/`) and `4fa9768a..68473405` (`17` purely additive files) = **`0` overlapping files**. `git merge-tree --write-tree afcd65d4 68473405` exits `0` with clean tree `3d39f4842b637ef39325faa425d0274b6621d170`.
+- **1. Reader & WordPress Source Authority:** R3 `a11y.ts` heading attributes and `Layout`/`Cards`/`search` updates preserve `source-parity.ts`, `wp-author-attribution.ts` (`R7-B2`), `articleMetadata()`, and all PR #159 `p0-*.test.mjs` / `source-parity` guards (`497/497` Batch B PASS; `0` impact on PR #160 `scripts/continuity/*`).
+- **2. Media Mapping:** `public-media-mirror.sh verify .vercel/output/static` and `g5-edge-lab.mjs` (`14/14` true) confirm `https://healthtimes-media.pages.dev` remains compiled cleanly with `0` Supabase archive fallback; PR #160's media rights register (`D-07`, `81/100` unverified legacy assets) remains respected.
+- **3. G2 RBAC & Schema Migrations:** R3 added `0` SQL migrations. All `88/88` `tests/database/*.test.mjs` suites (including PR #160's `account-deletion-contract` & `source-sync-writer` dependencies) pass cleanly on `PostgreSQL 16.15`, while `ht-migration-governor` `20261102080000` (`32/37`) stays flagged for G2/G4 coordination.
+- **4. G4 Paynow & Finance Interfaces:** `EXPO_PUBLIC_HEALTHTIMES_COMMERCE_ENABLED` stays `false`, `commerce.func` stays sealed (`1ec72bf8...`, `49/49` G3 PASS), `g5-commerce-disabled.test.mjs` passes `100%`, and R3's Owner Preview Finance hydration fix leaves sample UI completely isolated from live payments.
+- **5. G6 Native Mobile Compatibility:** `headingProps(level)` explicitly strips web-only `"aria-level"` when `Platform.OS !== "web"` (`tests/g3-r3-defect-closure.test.mjs` PASS), `native-certification.test.mjs` & `phase10-visual-conformance.test.mjs` pass `100%`, and PR #160's `B1-in-app-account-deletion.patch` remains unapplied until `H-3`/`D-05`.
+- **6. Build Provenance:** Fresh zero-secret R3 build matches exact git SHA (`c4ea2795...` at `afcd65d4`; re-sealed onto final doc HEAD) with all 4 CSP hashes verified (`prepare-phase4-vercel.js`).
+- **7. Network Isolation & Security:** Dynamic `worktree-guard.mjs`, `staging-egress-control`, `client-readiness-security`, `icr05b-session-negative` (`36/36` PASS), `api/newsroom.js` boundary (`7/7` PASS), and `/studio?persona=` server-RBAC immunity (`3/3` interactive PASS) all hold simultaneously. **PR #160 remains untouched (`68473405`); rebase/merge requires separate Owner authorization and PR #160 specialist coordination.**

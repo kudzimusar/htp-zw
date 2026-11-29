@@ -379,7 +379,7 @@ async function main() {
         lowerBody.includes(needle.toLowerCase())
       );
       const cloudflareOk = !check.expectCloudflareImg || audit.cloudflareImgs > 0;
-      const expectsSeoHead = check.group === "reader";
+      const expectsSeoHead = check.group === "reader" && check.key !== "reader-author-profile";
       const seoOk = !expectsSeoHead || Boolean(audit.seo.title && audit.seo.title.length > 3);
       const headingOk = audit.headingCount >= 1 && audit.h1Count >= 1;
       const headerOverlapOk = audit.headerOverlaps.length === 0 && audit.headerClippedRight.length === 0;

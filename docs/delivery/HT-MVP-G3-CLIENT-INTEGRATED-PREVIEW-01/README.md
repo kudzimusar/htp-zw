@@ -1,15 +1,33 @@
-# `HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01` (R1 + R2) — Real-Data Integration & Certification Receipt
+# `HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01` (R1 + R2 + R3) — Real-Data Integration & Certification Receipt
 
 **Programme:** `HT-MVP-PUBLIC-LAUNCH-01` (`NOT_BASELINED`)  
 **Priority:** `P0` — Client delivery, exact-source convergence & real-system integration  
 **Controlling Issues:** [`#147`](https://github.com/kudzimusar/htp-zw/issues/147) (Programme), [`#152`](https://github.com/kudzimusar/htp-zw/issues/152) (G2 Dependency), [`#154`](https://github.com/kudzimusar/htp-zw/issues/154) (G3 Current Workstream)  
-**R2 Verification Date:** 29 November 2026  
-**Local R2 Branch (Unpushed):** `local/ht-mvp-g3-client-integrated-preview-01-r2` *(Isolated worktree `/Users/shadreckmusarurwa/Project AI/htp-zw-g3-r2`; PR #159 `955e62ee5eeb8b672cfd9fc6bf0b2077b25e3ea4`, PR #160 `68473405`, PR #161 `5541e957`, and Owner checkout `/Users/shadreckmusarurwa/Project AI/htp-zw` untouched)*  
-**Recommended Next Disposition:** **`READY_FOR_OWNER_PROTECTED_PREVIEW_AUTHORIZATION`** *(Protected Reader + watermarked `/owner-preview` sealed Preview artifact built & verified; full G3 live multi-role Newsroom transaction remains blocked on Issue `#152` G2 operational prerequisites `AUTH-01`–`AUTH-04`, and remote PR source acceptance requires Owner push + `@11-eleven-skm` exact-head review.)*
+**R3 Verification Date:** 29 November 2026  
+**Local R3 Branch (Unpushed):** `local/ht-mvp-g3-client-integrated-preview-01-r3` *(Isolated worktree `/Users/shadreckmusarurwa/Project AI/htp-zw-g3-r2`; Code SHA `afcd65d4f10a67e9b2787c31624be152e6b0ac66`; R2 `e6385811`, PR #159 `955e62ee5eeb8b672cfd9fc6bf0b2077b25e3ea4`, PR #160 `68473405`, PR #161 `5541e957`, and Owner checkout `/Users/shadreckmusarurwa/Project AI/htp-zw` untouched)*  
+**Mandatory Final R3 Disposition:** **`READY_FOR_OWNER_REVIEW_PUBLICATION`** *(All R3 local defects closed and verified; awaiting Owner push consent `AUTH-06` and independent `@11-eleven-skm` exact-head review; full live authenticated G3 publishing workflow remains **`BLOCKED`** pending Issue `#152` G2 operational prerequisites.)*
 
 ---
 
-## R2 Package Index (Continuations Inside Existing Package)
+## R3 Package Index (Current Superseding Certification Set)
+
+| Document / Artifact | Purpose |
+| :--- | :--- |
+| [`R3-CERTIFICATION-RECEIPT.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R3-CERTIFICATION-RECEIPT.md) | Complete R3 executive receipt, P0-1..P0-4 closure verdict, governance update addendum (preserving PR #161), and `READY_FOR_OWNER_REVIEW_PUBLICATION` decision |
+| [`R3-DEFECT-CLOSURE-REGISTER.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R3-DEFECT-CLOSURE-REGISTER.md) | Detailed P0-1..P0-4 root causes & closures + honest non-pass register (`tests/migration` `32/37` fail-closed `20261102080000`, `icr05c`, `icr05a`) |
+| [`R3-EXACT-SOURCE-AND-CI-MATRIX.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R3-EXACT-SOURCE-AND-CI-MATRIX.md) | Required 9-column compliance table (`REQUIREMENT \| GATE \| SOURCE SHA \| TEST \| ENVIRONMENT \| RESULT \| EVIDENCE \| BLOCKER \| OWNER`), exact PR #159 diff (`27` files), and proposed push command for `@11-eleven-skm` review |
+| [`R3-PREVIEW-ARTIFACT-MANIFEST.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R3-PREVIEW-ARTIFACT-MANIFEST.md) | Fresh zero-secret R3 `.vercel/output` build (`c4ea2795...` at `afcd65d4`; re-sealed onto final R3 HEAD; `199` files, `153` routes, `49/49` G3 security PASS) |
+| [`evidence/r3-browser-demo-results.json`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-browser-demo-results.json) | R3 3-width (`390/768/1280px`) browser verification (**`78/78 PASS` + `3/3` interactive PASS**, `0` `#418` hydration errors, `h1=1`, `0` overlaps/clips) + `screenshots-r3/` |
+| [`evidence/r3-lr03-results.json`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-results.json) | R3 LR03 6-width Reader (`78/78 PASS`) + `7/7` Cloudflare magic-byte decoding JSON + `r3-lr03-screenshots/` |
+| [`evidence/r3-database-uat-results.json`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-database-uat-results.json) | Ephemeral `PostgreSQL 16.15` (`127.0.0.1:55432`) UAT (`7/7 PASS`), 7 DB suites (`88/88 PASS`), and migration governor (`32/37`) telemetry |
+| [`evidence/r3-g5-edge-lab.json`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-g5-edge-lab.json) | R3 G5 Edge Lab (`14/14` true, `0` CSP violations, `0` page errors) |
+| [`evidence/r3-connectivity-probe.json`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-connectivity-probe.json) | R3 Live staging (`13/13` DB, `0` HTTP `402`s), Cloudflare (`7/7`), and live WP (`#33947` on `2026-11-28`) probe |
+| [`evidence/r3-search-audit.json`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-search-audit.json) | R3 live `/search` Playwright audit (`articlesMatched: true`, `authorsTopicMissExpected: true`, `authorsValidMatched: true`) |
+| **Updated Shared Package Docs** | [`R2-G2-DEPENDENCY-CONTRACT.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R2-G2-DEPENDENCY-CONTRACT.md) (+ R3 G2 handoff), [`R2-PR159-PR160-RECONCILIATION.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/R2-PR159-PR160-RECONCILIATION.md) (+ R3 7-area check), [`CLIENT-WALKTHROUGH.md`](file:///Users/shadreckmusarurwa/Project%20AI/htp-zw-g3-r2/docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/CLIENT-WALKTHROUGH.md) |
+
+---
+
+## R2 Package Index (Preserved Historical Receipts Within Existing Package)
 
 | Document / Artifact | Purpose |
 | :--- | :--- |

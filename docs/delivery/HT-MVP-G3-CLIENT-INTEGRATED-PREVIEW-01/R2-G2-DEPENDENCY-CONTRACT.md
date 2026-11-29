@@ -95,3 +95,11 @@ G2 (`BLOCKED` in [#152](https://github.com/kudzimusar/htp-zw/issues/152) and [#1
    - **Editor-in-Chief (`UAT-E01`, `UAT-E02`):** Log in -> load `/studio/review-queue` -> record `requestStoryChanges` with explicit reason (`story_lifecycle_events` check) -> Reporter re-submits -> Editor records approval review (`story_reviews`).
    - **Publisher (`Stage 6–9`):** Sign in -> set public/premium policy -> transition `Published` -> verify `promoteReaderBoundStoryMedia` -> fetch public story on Reader `newsroom_public_published_stories` & `/article/<slug>` -> test `restoreRevision` / correction trail.
    - **Cleanup & Revocation Receipt:** Archive/remove `[G2-UAT]` fixture per Owner policy, sign out all actors via `/api/newsroom?action=logout` (verifying `newsroom_revoke_session` sets `revoked_at` on exact `provider_session_id` and GoTrue `/auth/v1/user` returns `401` afterward), and verify zero redacted secret/token leakage in artifacts.
+
+---
+
+## 5. R3 Handoff Addendum for Existing G2 Specialist (`afcd65d4`)
+
+- **Local Disposable PostgreSQL 16 Verification Confirmed (`PASS`):** Under R3, all `7/7` UAT/physical checks (including PL/pgSQL `22023` blank-title rejection from `20261102160000`) and all `88/88` tests across the `7` canonical `tests/database/*.test.mjs` suites executed cleanly against ephemeral `PostgreSQL 16.15` (`127.0.0.1:55432`) with zero shared-staging mutations (`evidence/r3-database-uat-results.json`).
+- **Additional G2 Migration-Governor Pre-Check Identified in R3:** Running `tests/migration/*.test.mjs` exited `32/37 PASS` with `5` fail-closed rejections because `scripts/release/ht-migration-governor.mjs` flags `20261102080000_ht_mvp_paynow_usd01_ambiguous_initiation_safety.sql` as unreviewed (staging's applied ledger records timestamp `20261101235919` for the same Paynow safety migration). The G2 specialist must reconcile and categorize that migration timestamp/checksum cleanly in the migration governor before promoting the G2 schema chain alongside `20261102160000` and `20261107130000`.
+- **No G2 Bypass:** All 7 canonical blocked cases (`UAT-R05`, `UAT-J01`, `UAT-J02`, `UAT-J04`, `UAT-E01`, `UAT-E02`, `UAT-A03`) and the 10-stage workflow contract above remain unchanged and binding; full live authenticated G3 publishing stays **`BLOCKED`** until G2 completes under `#152`.
