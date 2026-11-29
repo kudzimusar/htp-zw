@@ -378,8 +378,8 @@ function StudioShellInner({
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       {/* 1. GLOBAL TOP UTILITY BAR (UX-CONV-01D) */}
-      <View style={styles.topUtilityBar}>
-        <View style={styles.topBarLeft}>
+      <View style={[styles.topUtilityBar, !desktop && styles.topUtilityBarMobile]}>
+        <View style={[styles.topBarLeft, !desktop && styles.topBarLeftMobile]}>
           {/* Hamburger button for navigation sidebar / drawer */}
           <Pressable
             style={styles.menuIconBtn}
@@ -413,19 +413,23 @@ function StudioShellInner({
 
         {/* Global Search / Command Bar Launcher (UX-CONV-01H & UX-CONV-01I) */}
         <Pressable
-          style={styles.searchBarTrigger}
+          style={[styles.searchBarTrigger, !desktop && styles.searchBarTriggerMobile]}
           onPress={() => setCommandPaletteOpen(true)}
           accessibilityRole="button"
           accessibilityLabel="Search or trigger command palette"
         >
           <Text style={styles.searchIcon}>🔍</Text>
-          <Text style={styles.searchPlaceholder}>Search stories, staff, invoices... (⌘K)</Text>
-          <View style={styles.kbdKey}>
-            <Text style={styles.kbdText}>⌘K</Text>
-          </View>
+          {desktop && (
+            <>
+              <Text style={styles.searchPlaceholder}>Search stories, staff, invoices... (⌘K)</Text>
+              <View style={styles.kbdKey}>
+                <Text style={styles.kbdText}>⌘K</Text>
+              </View>
+            </>
+          )}
         </Pressable>
 
-        <View style={styles.topBarRight}>
+        <View style={[styles.topBarRight, !desktop && styles.topBarRightMobile]}>
           {/* Quick Create (+ Create) Menu (UX-CONV-01J) */}
           <Pressable
             style={styles.quickCreateBtn}
@@ -1091,7 +1095,12 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     zIndex: 100
   },
+  topUtilityBarMobile: {
+    paddingHorizontal: spacing.sm,
+    gap: spacing.xs
+  },
   topBarLeft: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  topBarLeftMobile: { gap: spacing.xs },
   menuIconBtn: { padding: 6 },
   menuIconText: { fontSize: 20, color: "#FFFFFF" },
   topBrandPressable: { flexDirection: "row", alignItems: "center" },
@@ -1117,6 +1126,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     gap: spacing.sm
   },
+  searchBarTriggerMobile: {
+    flex: 0,
+    maxWidth: undefined,
+    minWidth: 36,
+    paddingHorizontal: 10,
+    justifyContent: "center"
+  },
   searchIcon: { fontSize: 13 },
   searchPlaceholder: { fontSize: 12, color: "#8FA2B5", flex: 1 },
   kbdKey: {
@@ -1127,6 +1143,7 @@ const styles = StyleSheet.create({
   },
   kbdText: { fontSize: 10, fontWeight: "700", color: "#A7BDCE" },
   topBarRight: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  topBarRightMobile: { gap: spacing.xs },
   quickCreateBtn: {
     backgroundColor: colors.blue,
     paddingHorizontal: 12,

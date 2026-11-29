@@ -307,10 +307,25 @@ export type AuthSessionState = {
   expiresAt: number | null;
 };
 
+export type PlatformConnectivityCode =
+  | "configured"
+  | "misconfigured"
+  | "auth_reachable"
+  | "invalid_credentials"
+  | "provider_quota_402"
+  | "network_unavailable"
+  | "data_api_and_public_rpc_reachable"
+  | "anonymous_direct_denied"
+  | "direct_table_exposed"
+  | "rls_or_capability_error"
+  | "storage_reachable"
+  | "authenticated_role_required";
+
 export type PlatformConnectivityCheck = {
   key: "configuration" | "auth" | "database" | "storage" | "session";
   label: string;
   status: "pass" | "fail";
+  code?: PlatformConnectivityCode;
   detail: string;
 };
 
@@ -318,6 +333,7 @@ export type PlatformConnectivityReport = {
   status: "healthy" | "degraded" | "misconfigured";
   checkedAt: string;
   projectRef: string | null;
+  authorityNote?: string;
   checks: PlatformConnectivityCheck[];
 };
 

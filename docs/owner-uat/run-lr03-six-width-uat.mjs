@@ -11,6 +11,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -18,8 +19,8 @@ const { chromium } = require("@playwright/test");
 
 const BASE_URL = (process.env.UAT_BASE_URL || "http://localhost:8091").replace(/\/+$/, "");
 const MEDIA_BASE = "https://healthtimes-media.pages.dev";
-const OUT_DIR = path.resolve("docs/owner-uat/lr03-screenshots");
-const RESULTS_FILE = path.resolve("docs/owner-uat/lr03-results.json");
+const OUT_DIR = path.resolve(process.env.UAT_OUT_DIR || "docs/owner-uat/lr03-screenshots");
+const RESULTS_FILE = path.resolve(process.env.UAT_RESULTS_FILE || "docs/owner-uat/lr03-results.json");
 
 const VIEWPORTS = [
   { name: "279px", width: 279, height: 640, class: "ultra-compact-mobile" },
@@ -115,64 +116,162 @@ const ROUTES = [
   { key: "my", path: "/my", expectText: "My HealthTimes" }
 ];
 
-async function verifyCloudflareMedia() {
-  const results = [];
-  for (const item of APPROVED_CLOUDFLARE_MEDIA) {
-    const url = `${MEDIA_BASE}/${item.objectPath}`;
-    try {
-      const headRes = await fetch(url, { method: "HEAD" });
-      let status = headRes.status;
-      let contentType = headRes.headers.get("content-type") || "";
-      let contentLength = Number(headRes.headers.get("content-length") || 0);
-      let getStatus = null;
-      let methodUsed = "HEAD";
+export function hasValidImageMagicBytes(bytes, expectedMimePrefix) {
+  const buf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || 0);
+  if (expectedMimePrefix === "image/jpeg") {
+    return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (expectedMimePrefix === "image/png") {
+    return (
+      buf.length >= 8 &&
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    );
+  }
+  if (expectedMimePrefix === "image/webp") {
+    return (
+      buf.length >= 12 &&
+      buf[0] === 0x52 &&
+      buf[1] === 0x49 &&
+      buf[2] === 0x46 &&
+      buf[3] === 0x46 &&
+      buf[8] === 0x57 &&
+      buf[9] === 0x45 &&
+      buf[10] === 0x42 &&
+      buf[11] === 0x50
+    );
+  }
+  return false;
+}
 
-      // Cloudflare Pages omits Content-Length on HEAD responses; verify actual byte length via GET fallback.
-      if (headRes.status === 200 && contentLength === 0) {
-        const getRes = await fetch(url, { method: "GET" });
-        getStatus = getRes.status;
-        status = getRes.status;
-        contentType = getRes.headers.get("content-type") || contentType;
-        const headerLen = Number(getRes.headers.get("content-length") || 0);
-        const bytes = await getRes.arrayBuffer();
-        contentLength = headerLen > 0 ? headerLen : bytes.byteLength;
-        methodUsed = "HEAD+GET-size-fallback";
-      }
+export async function verifySingleCloudflareMediaItem(
+  item,
+  { fetchImpl = fetch, mediaBase = MEDIA_BASE, minBytes = 1000 } = {}
+) {
+  const url = `${mediaBase}/${item.objectPath}`;
+  try {
+    const headRes = await fetchImpl(url, { method: "HEAD" });
+    let status = headRes.status;
+    let contentType = (headRes.headers.get("content-type") || "").toLowerCase();
+    const headContentLength = Number(headRes.headers.get("content-length") || 0);
+    let contentLength = headContentLength;
+    let getStatus = null;
+    let methodUsed = "HEAD";
+    let imageDecoded = false;
+    let failureReason = null;
 
-      const ok = status === 200 && contentType.startsWith(item.expectedMimePrefix) && contentLength > 1000;
-      results.push({
+    if (headRes.status !== 200 && headRes.status !== 405) {
+      failureReason = "http_status_error";
+      return {
         id: item.id,
         slug: item.slug,
         url,
+        provenance: mediaBase,
         status,
         headStatus: headRes.status,
         getStatus,
         methodUsed,
         contentType,
+        headContentLength,
         contentLength,
-        result: ok ? "PASS" : "FAIL"
-      });
-    } catch (err) {
-      results.push({
-        id: item.id,
-        slug: item.slug,
-        url,
-        status: null,
-        headStatus: null,
-        getStatus: null,
-        methodUsed: "HEAD",
-        contentType: null,
-        contentLength: 0,
-        error: String(err),
+        imageDecoded,
+        failureReason,
         result: "FAIL"
-      });
+      };
     }
+
+    const getRes = await fetchImpl(url, { method: "GET" });
+    getStatus = getRes.status;
+    status = getRes.status;
+    contentType = (getRes.headers.get("content-type") || contentType || "").toLowerCase();
+    methodUsed =
+      headRes.status === 200 && headContentLength === 0
+        ? "HEAD+GET-size-fallback+magic-bytes"
+        : headRes.status === 200
+          ? "HEAD+GET-magic-bytes"
+          : "GET-fallback+magic-bytes";
+
+    if (getRes.status !== 200) {
+      failureReason = "http_status_error";
+    } else if (!contentType.startsWith(item.expectedMimePrefix)) {
+      failureReason = "wrong_mime_type";
+    } else {
+      const bytes = new Uint8Array(await getRes.arrayBuffer());
+      const headerLen = Number(getRes.headers.get("content-length") || 0);
+      contentLength = bytes.byteLength > 0 ? bytes.byteLength : headerLen;
+
+      if (bytes.byteLength === 0 || contentLength === 0) {
+        failureReason = "zero_length_object";
+      } else if (
+        bytes.byteLength <= minBytes ||
+        !hasValidImageMagicBytes(bytes, item.expectedMimePrefix)
+      ) {
+        failureReason = "corrupted_image_bytes";
+      } else {
+        imageDecoded = true;
+      }
+    }
+
+    const ok = failureReason === null && imageDecoded;
+    return {
+      id: item.id,
+      slug: item.slug,
+      url,
+      provenance: mediaBase,
+      status,
+      headStatus: headRes.status,
+      getStatus,
+      methodUsed,
+      contentType,
+      headContentLength,
+      contentLength,
+      imageDecoded,
+      failureReason,
+      result: ok ? "PASS" : "FAIL"
+    };
+  } catch (err) {
+    return {
+      id: item.id,
+      slug: item.slug,
+      url,
+      provenance: mediaBase,
+      status: null,
+      headStatus: null,
+      getStatus: null,
+      methodUsed: "HEAD",
+      contentType: null,
+      headContentLength: 0,
+      contentLength: 0,
+      imageDecoded: false,
+      failureReason: "network_error",
+      error: String(err),
+      result: "FAIL"
+    };
+  }
+}
+
+export async function verifyCloudflareMedia(
+  items = APPROVED_CLOUDFLARE_MEDIA,
+  options = {}
+) {
+  const results = [];
+  for (const item of items) {
+    results.push(await verifySingleCloudflareMediaItem(item, options));
   }
   return results;
 }
 
+export { APPROVED_CLOUDFLARE_MEDIA, UNAPPROVED_MEDIA_LEADS };
+
 async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
+  fs.mkdirSync(path.dirname(RESULTS_FILE), { recursive: true });
 
   console.log(`\n[LR03] Checking local server at ${BASE_URL} ...`);
   const probe = await fetch(BASE_URL);
@@ -240,10 +339,11 @@ async function main() {
         const innerWidth = window.innerWidth;
         const overflowPx = Math.max(0, scrollWidth - innerWidth);
         const imgs = Array.from(document.images);
-        const brokenImgs = imgs.filter((i) => !i.complete || i.naturalWidth === 0).map((i) => i.src);
-        const cloudflareImgs = imgs
-          .filter((i) => i.src.includes("healthtimes-media.pages.dev") && i.complete && i.naturalWidth > 0)
-          .map((i) => i.src);
+        const brokenImgs = imgs.filter((i) => !i.complete || i.naturalWidth === 0 || i.naturalHeight === 0).map((i) => i.src);
+        const cloudflareImgDetails = imgs
+          .filter((i) => i.src.includes("healthtimes-media.pages.dev") && i.complete && i.naturalWidth > 0 && i.naturalHeight > 0)
+          .map((i) => ({ src: i.src, naturalWidth: i.naturalWidth, naturalHeight: i.naturalHeight }));
+        const cloudflareImgs = cloudflareImgDetails.map((d) => d.src);
         const leakedUnapprovedLeads = imgs
           .map((i) => i.src)
           .filter((src) => unapproved.some((lead) => src.includes(lead)));
@@ -262,6 +362,7 @@ async function main() {
           totalImgs: imgs.length,
           brokenImgs,
           cloudflareImgs,
+          cloudflareImgDetails,
           leakedUnapprovedLeads,
           missingAltCount,
           sharePresent,
@@ -299,6 +400,7 @@ async function main() {
         overflowPx: domAudit.overflowPx,
         totalImgs: domAudit.totalImgs,
         cloudflareLoadedCount: domAudit.cloudflareImgs.length,
+        cloudflareImgDetails: domAudit.cloudflareImgDetails,
         brokenImgsCount: domAudit.brokenImgs.length,
         leakedUnapprovedLeadsCount: domAudit.leakedUnapprovedLeads.length,
         sharePresent: domAudit.sharePresent,
@@ -357,7 +459,13 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error("[LR03] Fatal runner error:", err);
-  process.exit(1);
-});
+const isMain =
+  Boolean(process.argv[1]) &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isMain) {
+  main().catch((err) => {
+    console.error("[LR03] Fatal runner error:", err);
+    process.exit(1);
+  });
+}

@@ -17,23 +17,31 @@ const stagingUrl = stagingEnv.EXPO_PUBLIC_SUPABASE_URL;
 const stagingKey = stagingEnv.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 function loadConnectivityWithMocks({
+  hasConfig = true,
+  url = stagingUrl,
+  publishableKey = stagingKey,
+  expectedProjectRef = "bzuvntbkevvuhfhqhkua",
   directResult,
   rpcResult,
   authStatus = 200,
+  authBody = { external: {} },
+  authThrow = null,
   storageResult = { data: [], error: null },
   sessionResult = { data: { session: null }, error: null }
 }) {
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (url) => {
-    const s = String(url);
+  const mockedFetch = async (targetUrl) => {
+    const s = String(targetUrl);
     if (s.includes("/auth/v1/settings")) {
-      return new Response(JSON.stringify({ external: {} }), {
+      if (authThrow) throw authThrow;
+      return new Response(JSON.stringify(authBody), {
         status: authStatus,
         headers: { "Content-Type": "application/json" }
       });
     }
-    return originalFetch(url);
+    return originalFetch(targetUrl);
   };
+  globalThis.fetch = mockedFetch;
 
   const fakeClient = {
     from() {
@@ -41,6 +49,7 @@ function loadConnectivityWithMocks({
         select() {
           return {
             async limit() {
+              if (directResult instanceof Error) throw directResult;
               return directResult;
             }
           };
@@ -48,6 +57,7 @@ function loadConnectivityWithMocks({
       };
     },
     async rpc() {
+      if (rpcResult instanceof Error) throw rpcResult;
       return rpcResult;
     },
     storage: {
@@ -69,11 +79,11 @@ function loadConnectivityWithMocks({
   const mod = loadTs("src/platform/connectivity.ts", {
     mocks: {
       "./config": {
-        hasStagingConfig: true,
+        hasStagingConfig: hasConfig,
         stagingConfig: {
-          url: stagingUrl,
-          publishableKey: stagingKey,
-          expectedProjectRef: "bzuvntbkevvuhfhqhkua"
+          url,
+          publishableKey,
+          expectedProjectRef
         }
       },
       "./supabase": {
@@ -83,6 +93,7 @@ function loadConnectivityWithMocks({
   });
 
   return {
+    mod,
     async run() {
       try {
         return await mod.checkStagingConnectivity();
@@ -219,4 +230,95 @@ test("api/preview-barrier.js keeps operational mutations fail-closed while servi
   assert.equal(newsroomPost.status, 403);
   assert.equal(newsroomPost.json.error, "PREVIEW_MUTATION_BLOCKED");
   assert.equal(newsroomPost.json.isolated, true);
+});
+
+test("checkStagingConnectivity distinguishes misconfigured project ref or missing config", async () => {
+  const wrongProject = loadConnectivityWithMocks({
+    hasConfig: true,
+    url: "https://gcdohgbmqhqwydgaxrcr.supabase.co",
+    directResult: { data: null, error: null, status: 200 },
+    rpcResult: { data: [], error: null }
+  });
+  const report = await wrongProject.run();
+  assert.equal(report.status, "misconfigured");
+  assert.equal(report.projectRef, "gcdohgbmqhqwydgaxrcr");
+  const cfgCheck = report.checks.find((c) => c.key === "configuration");
+  assert.equal(cfgCheck?.status, "fail");
+  assert.equal(cfgCheck?.code, "misconfigured");
+});
+
+test("checkStagingConnectivity distinguishes invalid credentials (HTTP 401 Invalid API key)", async () => {
+  const runner = loadConnectivityWithMocks({
+    authStatus: 401,
+    authBody: { message: "Invalid API key" },
+    directResult: {
+      data: null,
+      error: { message: "Invalid API key" },
+      status: 401
+    },
+    rpcResult: { data: null, error: { message: "Invalid API key" } }
+  });
+  const report = await runner.run();
+  assert.equal(report.status, "degraded");
+  assert.equal(report.checks.find((c) => c.key === "auth")?.code, "invalid_credentials");
+  assert.equal(report.checks.find((c) => c.key === "database")?.code, "invalid_credentials");
+});
+
+test("checkStagingConnectivity distinguishes network unavailability without treating it as RLS denial", async () => {
+  const runner = loadConnectivityWithMocks({
+    authThrow: new TypeError("fetch failed"),
+    directResult: new TypeError("fetch failed: ECONNREFUSED"),
+    rpcResult: { data: [], error: null }
+  });
+  const report = await runner.run();
+  assert.equal(report.status, "degraded");
+  assert.equal(report.checks.find((c) => c.key === "auth")?.code, "network_unavailable");
+  assert.equal(report.checks.find((c) => c.key === "database")?.code, "network_unavailable");
+});
+
+test("checkStagingConnectivity distinguishes RLS or capability errors on public RPC vs expected direct stories denial", async () => {
+  const runner = loadConnectivityWithMocks({
+    directResult: {
+      data: null,
+      error: { code: "42501", message: "permission denied for table stories" },
+      status: 401
+    },
+    rpcResult: {
+      data: null,
+      error: { code: "42501", message: "permission denied for function newsroom_public_published_stories" },
+      status: 403
+    }
+  });
+  const report = await runner.run();
+  assert.equal(report.status, "degraded");
+  const dbCheck = report.checks.find((c) => c.key === "database");
+  assert.equal(dbCheck?.status, "fail");
+  assert.equal(dbCheck?.code, "rls_or_capability_error");
+});
+
+test("checkStagingConnectivity never equates 200 public RPC with privileged Newsroom access", async () => {
+  const runner = loadConnectivityWithMocks({
+    directResult: {
+      data: null,
+      error: { code: "42501", message: "permission denied for table stories" },
+      status: 401
+    },
+    rpcResult: {
+      data: [{ id: "story-1" }],
+      error: null
+    },
+    sessionResult: {
+      data: { session: { user: { id: "user-1" }, expires_at: 9999999999 } },
+      error: null
+    }
+  });
+  const report = await runner.run();
+  assert.equal(report.status, "healthy");
+  const dbCheck = report.checks.find((c) => c.key === "database");
+  const sessionCheck = report.checks.find((c) => c.key === "session");
+  assert.equal(dbCheck?.code, "data_api_and_public_rpc_reachable");
+  assert.match(dbCheck?.detail ?? "", /does not prove privileged Newsroom/i);
+  assert.equal(sessionCheck?.code, "authenticated_role_required");
+  assert.match(sessionCheck?.detail ?? "", /server-verified active staff role/i);
+  assert.match(report.authorityNote ?? "", /active authenticated staff profile/i);
 });
