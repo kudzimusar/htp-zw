@@ -1,0 +1,23 @@
+{
+  "executedAt": "2026-11-29T08:07:24.253Z",
+  "codeSha": "afcd65d4f10a67e9b2787c31624be152e6b0ac66",
+  "postgresVersion": "PostgreSQL 16.15 (postgres:16-alpine at 127.0.0.1:55432, ephemeral)",
+  "uatPhysicalSuites": {
+    "tests": 7,
+    "pass": 7,
+    "fail": 0,
+    "skipped": 0
+  },
+  "databaseSuites": {
+    "tests": 88,
+    "pass": 88,
+    "fail": 0,
+    "skipped": 0
+  },
+  "migrationGovernorSuites": {
+    "tests": 37,
+    "pass": 32,
+    "fail": 5,
+    "skipped": 0
+  }
+}

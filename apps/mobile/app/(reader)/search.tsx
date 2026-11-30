@@ -3,6 +3,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindow
 import { useRouter } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { Chip, EmptyState, LoadingBlock, Page, Section, SectionHeader } from "../../src/ui/Layout";
+import { headingProps } from "../../src/ui/a11y";
 import { AudioCard, LiveRail, StoryGrid, StoryList, VideoCard } from "../../src/ui/Cards";
 import { services } from "../../src/services";
 import { useAsync } from "../../src/hooks/useAsync";
@@ -351,7 +352,7 @@ export default function SearchScreen(){
           <>
             <View style={styles.suggestionsSection}>
               <View style={styles.suggestionsHeadingRow}>
-                <Text style={[styles.trySearchingHeading,{color:palette.ink}]}>Try searching for</Text>
+                <Text {...headingProps(1)} style={[styles.trySearchingHeading,{color:palette.ink}]}>Try searching for</Text>
                 {filterControl}
               </View>
               {taxonomy.loading && !taxonomy.data ? (
@@ -381,7 +382,7 @@ export default function SearchScreen(){
                   tintColor={palette.blue}
                   size={14}
                 />
-                <Text style={[styles.explanationTitle,{color:palette.ink}]}>Intelligent Search</Text>
+                <Text {...headingProps(2)} style={[styles.explanationTitle,{color:palette.ink}]}>Intelligent Search</Text>
               </View>
               <Text style={[styles.explanationBody,{color:palette.inkMuted}]}>
                 Search HealthTimes reporting by headline, topic, author, country, video and audio.
@@ -416,7 +417,7 @@ export default function SearchScreen(){
         {searchActive && !results.loading && !results.error && results.data && (
           <>
             <Section>
-              <SectionHeader title={resultTitle} eyebrow="HEALTHTIMES SEARCH" />
+              <SectionHeader title={resultTitle} eyebrow="HEALTHTIMES SEARCH" headingLevel={1} />
               {totalResults===0 ? (
                 <EmptyState
                   title="No HealthTimes results found"

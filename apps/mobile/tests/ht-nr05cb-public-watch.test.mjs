@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadTs } from "./ts-module-loader.mjs";
+import { assertIsolatedWorktreeIntegrity } from "./support/worktree-guard.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
@@ -194,18 +195,7 @@ test("HT-NR-05C-B Invariant: Reader Watch route blob is exactly frozen at 34f233
 });
 
 test("HT-NR-05C-B Invariant: Primary owner repository is clean and untouched", () => {
-  const primaryRepo = "/Users/shadreckmusarurwa/Project AI/htp-zw";
-  if (fs.existsSync(primaryRepo)) {
-    const gitStatus = execSync("git status --porcelain", {
-      cwd: primaryRepo,
-      encoding: "utf8"
-    }).trim();
-    assert.strictEqual(
-      gitStatus,
-      "",
-      `Primary owner repo must remain pristine and clean. Found uncommitted changes:\n${gitStatus}`
-    );
-  }
+  assertIsolatedWorktreeIntegrity(repoRoot);
 });
 
 // =============================================================================

@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +10,7 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { HealthTimesBrand } from "../ui/Brand";
+import { headingProps } from "../ui/a11y";
 
 import {
   deriveHomepageCurationState,
@@ -157,6 +159,9 @@ import {
 } from "./newsroomPreviewData";
 import { OwnerPreviewStoryWorkspace } from "./OwnerPreviewStoryWorkspace";
 import { STORY_WORKSPACE_TABS } from "../ui/StudioStoryWorkspace";
+import { readPersonaFromSearch, resolveOwnerPreviewPersonaId } from "./personaQuery";
+
+export { readPersonaFromSearch, resolveOwnerPreviewPersonaId };
 
 export const OWNER_PREVIEW_DOMAINS = OWNER_PREVIEW_DOMAIN_DATA;
 
@@ -184,6 +189,8 @@ function useOwnerPreviewNavigation() {
   return context;
 }
 
+let hasOwnerPreviewClientHydrated = false;
+
 export function OwnerPreviewShell({
   activeKey,
   title,
@@ -198,13 +205,14 @@ export function OwnerPreviewShell({
   const router = useRouter();
   const { persona: personaParam } = useLocalSearchParams<{ persona?: string }>();
   const { width } = useWindowDimensions();
-  const [hasHydrated, setHasHydrated] = useState(false);
+  const [hasHydrated, setHasHydrated] = useState(
+    () => Platform.OS !== "web" || hasOwnerPreviewClientHydrated
+  );
   const isDesktop = hasHydrated && width >= breakpoints.desktop;
   const enabled = isOwnerPreviewEnabled();
   const initialPersonaId =
-    typeof personaParam === "string" &&
-    OWNER_PREVIEW_PERSONAS.some((persona) => persona.id === personaParam)
-      ? personaParam
+    Platform.OS !== "web" || hasOwnerPreviewClientHydrated
+      ? resolveOwnerPreviewPersonaId(personaParam)
       : "owner";
 
   const [selectedPersonaId, setSelectedPersonaId] =
@@ -212,18 +220,34 @@ export function OwnerPreviewShell({
   const [roleAlert, setRoleAlert] = useState<string | null>(null);
 
   useEffect(() => {
+    hasOwnerPreviewClientHydrated = true;
     setHasHydrated(true);
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      const fromUrl = readPersonaFromSearch(window.location.search);
+      const nextPersona = resolveOwnerPreviewPersonaId(fromUrl ?? personaParam);
+      setSelectedPersonaId((prev) => (prev === nextPersona ? prev : nextPersona));
+      const onPopState = () => {
+        const popPersona = resolveOwnerPreviewPersonaId(
+          readPersonaFromSearch(window.location.search)
+        );
+        setSelectedPersonaId(popPersona);
+        setRoleAlert(null);
+      };
+      window.addEventListener("popstate", onPopState);
+      return () => window.removeEventListener("popstate", onPopState);
+    }
+    return undefined;
   }, []);
 
   useEffect(() => {
-    if (
-      typeof personaParam === "string" &&
-      personaParam !== selectedPersonaId &&
-      OWNER_PREVIEW_PERSONAS.some((persona) => persona.id === personaParam)
-    ) {
-      setSelectedPersonaId(personaParam);
-    }
-  }, [personaParam, selectedPersonaId]);
+    if (!hasHydrated) return;
+    const fromUrl =
+      Platform.OS === "web" && typeof window !== "undefined"
+        ? readPersonaFromSearch(window.location.search)
+        : null;
+    const nextPersona = resolveOwnerPreviewPersonaId(fromUrl ?? personaParam);
+    setSelectedPersonaId((prev) => (prev === nextPersona ? prev : nextPersona));
+  }, [hasHydrated, personaParam]);
 
   const activePersona: OwnerPreviewPersona = useMemo(() => {
     return (
@@ -247,6 +271,22 @@ export function OwnerPreviewShell({
       if (!nextPersona) return;
       setSelectedPersonaId(nextPersona.id);
       setRoleAlert(null);
+      if (Platform.OS === "web" && typeof window !== "undefined" && window.history) {
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set("persona", nextPersona.id);
+          if (url.toString() !== window.location.href) {
+            window.history.pushState(
+              { persona: nextPersona.id },
+              "",
+              url.toString()
+            );
+          }
+          return;
+        } catch {
+          // fall through to router.setParams
+        }
+      }
       router.setParams({ persona: nextPersona.id });
     },
     [router]
@@ -583,7 +623,7 @@ export function OwnerPreviewShell({
             <Text style={styles.moduleKicker}>
               OWNER VISUAL PREVIEW · SAMPLE PRESENTATION DATA · WRITES DISABLED
             </Text>
-            <Text style={styles.moduleTitle}>{title}</Text>
+            <Text {...headingProps(1)} style={styles.moduleTitle}>{title}</Text>
             <Text style={styles.moduleSubtitle}>{subtitle}</Text>
           </View>
 
@@ -594,7 +634,7 @@ export function OwnerPreviewShell({
               style={styles.roleAlertBox}
               testID="owner-preview-current-module-restricted"
             >
-              <Text style={styles.roleAlertTitle}>WORKSPACE RESTRICTED</Text>
+              <Text {...headingProps(2)} style={styles.roleAlertTitle}>WORKSPACE RESTRICTED</Text>
               <Text style={styles.roleAlertText}>
                 {activePersona.role} does not have Preview access to{" "}
                 {activeDomain?.shortTitle ?? "this workspace"}. Choose an
@@ -664,7 +704,7 @@ export function OwnerPreviewTodayDashboard() {
     <View style={styles.sectionStack} testID="owner-preview-today-dashboard">
       {/* Section 1: Attention Strip */}
       <View style={styles.card}>
-        <Text style={styles.cardSectionKicker}>
+        <Text {...headingProps(2)} style={styles.cardSectionKicker}>
           1. ATTENTION · IMMEDIATE DESK PRIORITIES
         </Text>
         <View style={styles.metricsGrid}>
@@ -714,7 +754,7 @@ export function OwnerPreviewTodayDashboard() {
 
       {/* Section 2: Quick Actions */}
       <View style={styles.card}>
-        <Text style={styles.cardSectionKicker}>
+        <Text {...headingProps(2)} style={styles.cardSectionKicker}>
           2. QUICK ACTIONS · DAILY NEWSROOM OPERATIONS
         </Text>
         <View style={styles.quickActionRow}>
@@ -766,7 +806,7 @@ export function OwnerPreviewTodayDashboard() {
       {/* Section 3: Today's Schedule & Deadlines */}
       <View style={styles.card}>
         <View style={styles.cardHeaderRow}>
-          <Text style={styles.cardSectionKicker}>
+          <Text {...headingProps(2)} style={styles.cardSectionKicker}>
             3. TODAY’S SCHEDULE · DEADLINES & SCHEDULED PUBLICATIONS
           </Text>
           <Pressable
@@ -843,7 +883,7 @@ export function OwnerPreviewTodayDashboard() {
       {/* Section 4: Planning & Assignment Summary */}
       <View style={styles.card}>
         <View style={styles.cardHeaderRow}>
-          <Text style={styles.cardSectionKicker}>
+          <Text {...headingProps(2)} style={styles.cardSectionKicker}>
             4. PLANNING SUMMARY · NEWS BUDGET ASSIGNMENTS BY STAGE
           </Text>
           <Pressable
@@ -869,7 +909,7 @@ export function OwnerPreviewTodayDashboard() {
       {/* Section 5: Executive Performance & Commercial Snapshot */}
       <View style={styles.card} testID="owner-preview-executive-snapshot">
         <View style={styles.cardHeaderRow}>
-          <Text style={styles.cardSectionKicker}>
+          <Text {...headingProps(2)} style={styles.cardSectionKicker}>
             5. EXECUTIVE PERFORMANCE & COMMERCIAL SNAPSHOT · SAMPLE OVERVIEW
           </Text>
           <Pressable
@@ -1092,7 +1132,10 @@ export function OwnerPreviewAssignmentsView({
 } = {}) {
   const { previewNavigate } = useOwnerPreviewNavigation();
   const searchParams = useLocalSearchParams<{ assignmentId?: string }>();
-  const initialTarget = targetAssignmentId ?? searchParams?.assignmentId ?? null;
+  const initialTarget =
+    Platform.OS !== "web" || hasOwnerPreviewClientHydrated
+      ? targetAssignmentId ?? searchParams?.assignmentId ?? null
+      : null;
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(initialTarget);
   const [assignments, setAssignments] = useState<NewsroomAssignment[]>(() =>
     buildPreviewAssignments()
@@ -1109,7 +1152,7 @@ export function OwnerPreviewAssignmentsView({
       setSelectedAssignmentId(nextTarget);
       setNotice(`Focused targeted assignment: ${nextTarget} (discussion context active).`);
     }
-  }, [targetAssignmentId, searchParams?.assignmentId]);
+  }, [targetAssignmentId, searchParams?.assignmentId, selectedAssignmentId]);
 
   return (
     <View style={styles.sectionStack} testID="owner-preview-assignments-view">
