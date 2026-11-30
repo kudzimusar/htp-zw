@@ -43,6 +43,7 @@ import {
   PREVIEW_STORY_DISCUSSION,
   PREVIEW_STORY_REVIEWS,
   PREVIEW_STORY_REVISIONS,
+  OWNER_PREVIEW_REFERENCE_MS,
   type PreviewDiscussionMessage
 } from "./newsroomPreviewData";
 
@@ -60,6 +61,7 @@ export function OwnerPreviewStoryWorkspace({
     const list = buildPreviewStories();
     if (initialStoryId === "new") {
       const base = list[0];
+      const deterministicIso = new Date(OWNER_PREVIEW_REFERENCE_MS).toISOString();
       const newDraft: NewsroomStory = {
         ...base,
         id: "prev-story-new",
@@ -77,9 +79,9 @@ export function OwnerPreviewStoryWorkspace({
         authorId: PREVIEW_PUBLIC_AUTHORS[0]?.id ?? "",
         primarySectionId: PREVIEW_SECTIONS[0]?.id ?? "",
         lockVersion: 1,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        modifiedAt: new Date().toISOString()
+        createdAt: deterministicIso,
+        updatedAt: deterministicIso,
+        modifiedAt: deterministicIso
       } as NewsroomStory;
       return [newDraft, ...list];
     }

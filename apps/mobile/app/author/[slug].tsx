@@ -3,6 +3,7 @@ import * as Linking from "expo-linking";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { StoryGrid } from "../../src/ui/Cards";
 import { EmptyState, Page, Section, SectionHeader } from "../../src/ui/Layout";
+import { headingProps } from "../../src/ui/a11y";
 import { services } from "../../src/services";
 import { useAsync } from "../../src/hooks/useAsync";
 import { sourceParityAuthors } from "../../src/source-parity/snapshot";
@@ -34,7 +35,7 @@ export default function AuthorScreen(){
         <Text style={[styles.backText,{color:palette.ink}]}>Back</Text>
       </Pressable>
       <Text style={[styles.eyebrow,{color:palette.blue}]}>HEALTHTIMES AUTHOR</Text>
-      <Text style={[styles.title,{color:palette.ink}]}>{author.data.displayName}</Text>
+      <Text {...headingProps(1)} style={[styles.title,{color:palette.ink}]}>{author.data.displayName}</Text>
       {!!author.data.role && <Text style={[styles.role,{color:palette.inkMuted}]}>{author.data.role}</Text>}
       {!!author.data.bio && <Text style={[styles.bio,{color:palette.inkMuted}]}>{author.data.bio}</Text>}
       {!!author.data.sourceUrl && (

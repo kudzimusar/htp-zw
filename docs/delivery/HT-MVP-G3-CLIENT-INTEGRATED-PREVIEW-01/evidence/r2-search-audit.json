@@ -1,0 +1,10 @@
+{
+  "testedAt": "2026-11-29T07:22:19.717Z",
+  "baseUrl": "http://127.0.0.1:8097",
+  "articlesQuery": "Zimbabwe",
+  "articlesMatched": true,
+  "authorsEmptyQuery": "Global Health",
+  "authorsEmptyZeroStateShown": false,
+  "authorsValidQuery": "Gwarisa",
+  "authorsValidMatched": true
+}

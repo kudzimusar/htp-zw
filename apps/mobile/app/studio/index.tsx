@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View, ScrollView } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { StudioPlaceholder, StudioShell, STUDIO_DOMAINS } from "../../src/ui/Studio";
@@ -94,9 +94,15 @@ export default function StudioToday() {
     ? (searchParams.role as RoleViewKey)
     : null;
 
-  const [viewPerspectiveKey, changeViewPerspective] = useState<RoleViewKey>(
-    paramRole ?? (hasExecutiveAccess ? "owner" : authenticatedRoleKey)
-  );
+  const [viewPerspectiveKey, changeViewPerspective] = useState<RoleViewKey>("owner");
+
+  useEffect(() => {
+    if (hasExecutiveAccess && paramRole) {
+      changeViewPerspective(paramRole);
+    } else if (!hasExecutiveAccess) {
+      changeViewPerspective(authenticatedRoleKey);
+    }
+  }, [hasExecutiveAccess, paramRole, authenticatedRoleKey]);
 
   // Non-executive users are locked strictly to their server-authorized role
   const activeViewKey = hasExecutiveAccess ? viewPerspectiveKey : authenticatedRoleKey;
