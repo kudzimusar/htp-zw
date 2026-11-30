@@ -1,6 +1,17 @@
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+function readAudioPlaybackCapability() {
+  const capPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "apps", "mobile", "src", "launch", "reader-capabilities.ts");
+  const source = fs.readFileSync(capPath, "utf8");
+  const match = source.match(/audioPlayback:\s*(true|false)/);
+  if (!match) throw new Error("Missing audioPlayback launch capability in " + capPath);
+  return match[1] === "true";
+}
+
+const audioPlaybackEnabled = readAudioPlaybackCapability();
 
 const base=process.env.UI06_BASE_URL||"http://127.0.0.1:4174";
 const sha=process.env.EXPECTED_SHA||"unknown";
@@ -362,8 +373,14 @@ try{
     const input=page.getByRole("textbox",{name:"Search HealthTimes"});await input.focus();await input.fill("health");await input.press("Enter");
     const focus1=await geometry(page);
     await page.goto(base+"/article/"+publicArticleId,{waitUntil:"domcontentloaded"});await page.getByRole("button",{name:"Save article"}).waitFor({timeout:30000});
-    const actions=["Save article","Listen to article","Share article","Download article for offline reading"];const touch=[];
+    const actions=audioPlaybackEnabled
+      ? ["Save article","Listen to article","Share article","Download article for offline reading"]
+      : ["Save article","Share article","Download article for offline reading"];
+    const touch=[];
     for(const name of actions){const el=page.getByRole("button",{name}).first();const box=await el.boundingBox();touch.push({name,width:Math.round(box?.width||0),height:Math.round(box?.height||0)});}
+    if(!audioPlaybackEnabled && (await page.getByRole("button",{name:"Listen to article"}).count())>0){
+      fail("Accessibility","Unexpected Listen to article toolbar button while audioPlayback capability is disabled","P1");
+    }
     if(touch.some(x=>x.width<40||x.height<40))fail("Accessibility","critical Article touch target below 40px: "+JSON.stringify(touch),"P2");
     await page.goto(base+"/edition",{waitUntil:"domcontentloaded"});await noLoading(page,["Loading edition preferences…"]);
     const radios=await page.getByRole("radio").count();if(radios<1)fail("Accessibility","Edition radio semantics absent","P2");

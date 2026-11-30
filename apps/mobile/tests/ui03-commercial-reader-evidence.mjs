@@ -1,6 +1,17 @@
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+function readAudioPlaybackCapability() {
+  const capPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "launch", "reader-capabilities.ts");
+  const source = fs.readFileSync(capPath, "utf8");
+  const match = source.match(/audioPlayback:\s*(true|false)/);
+  if (!match) throw new Error("Missing audioPlayback launch capability in " + capPath);
+  return match[1] === "true";
+}
+
+const audioPlaybackEnabled = readAudioPlaybackCapability();
 
 const base="http://127.0.0.1:4174";
 const candidateSha=process.env.EXPECTED_SHA ?? "";
@@ -300,10 +311,14 @@ async function sourceParityEvidence(){
     if(body.includes("PREMIUM PREVIEW")||body.includes("Continue reading with HealthTimes Premium")){
       throw new Error("Known public article unexpectedly rendered Premium state at "+name);
     }
-    for(const action of ["Back","Save","Listen","Share"]){
+    const toolbarActions=audioPlaybackEnabled ? ["Back","Save","Listen","Share"] : ["Back","Save","Share"];
+    for(const action of toolbarActions){
       if(await page.getByRole("button",{name:new RegExp(action,"i")}).and(page.locator(":visible")).count()<1){
         throw new Error("Missing Article toolbar action "+action+" at "+name);
       }
+    }
+    if(!audioPlaybackEnabled && await page.getByRole("button",{name:/Listen/i}).and(page.locator(":visible")).count()>0){
+      throw new Error("Unexpected Listen toolbar action while audioPlayback capability is disabled at "+name);
     }
     const ov=await overflow(page);
     if(ov.overflow) throw new Error("Public Article horizontal overflow at "+name+": "+JSON.stringify(ov));
@@ -622,7 +637,7 @@ async function sourceParityEvidence(){
   },null,2));
   fs.writeFileSync(path.join(root,"accessibility.json"),JSON.stringify({
     candidate_sha:candidateSha,
-    article_toolbar_actions:["Back","Text size","Save","Listen","Share","Offline"],
+    article_toolbar_actions:audioPlaybackEnabled ? ["Back","Text size","Save","Listen","Share","Offline"] : ["Back","Text size","Save","Share","Offline"],
     paywall_actions:["Go Premium","Member sign in"],
     touch_target_contract_px:44,
     keyboard_semantics:"Pressable roles retained for Web focus/keyboard behavior"
