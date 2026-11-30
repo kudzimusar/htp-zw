@@ -4,16 +4,11 @@ import type {
   PlatformConnectivityReport
 } from "../domain/models";
 import { getStagingSupabaseClient } from "./supabase";
-import { hasStagingConfig, stagingConfig } from "./config";
-
-function projectRefFromUrl(url: string) {
-  try {
-    const host = new URL(url).hostname;
-    return host.split(".")[0] ?? null;
-  } catch {
-    return null;
-  }
-}
+import {
+  hasStagingConfig,
+  stagingConfig,
+  validateTrustedStagingSupabaseUrl
+} from "./config";
 
 async function fetchWithTimeout(input: string, init: RequestInit, timeoutMs = 8000) {
   const controller = new AbortController();
@@ -118,18 +113,23 @@ export async function checkStagingConnectivity(
   const configured = deps.hasStagingConfig ?? hasStagingConfig;
   const fetchFn = deps.fetchImpl ?? ((input, init) => fetchWithTimeout(input, init));
   const getClient = deps.getClient ?? getStagingSupabaseClient;
-  const projectRef = projectRefFromUrl(cfg.url);
+  const urlValidation = validateTrustedStagingSupabaseUrl(cfg.url, cfg.expectedProjectRef);
+  const projectRef = urlValidation.projectRef;
+  const hasPublishableKey =
+    typeof cfg.publishableKey === "string" && cfg.publishableKey.trim().startsWith("sb_publishable_");
   const checks: PlatformConnectivityCheck[] = [];
   const authorityNote =
     "Public Data API and published-story RPC reachability verify read-only public delivery only; privileged Newsroom actions always require an active authenticated staff profile and server-verified role.";
 
-  if (!configured || projectRef !== cfg.expectedProjectRef) {
+  if (!configured || !urlValidation.ok || !hasPublishableKey) {
     checks.push({
       key: "configuration",
       label: "Staging configuration",
       status: "fail",
       code: "misconfigured",
-      detail: "Expected HealthTimes Staging URL and modern publishable key are not configured."
+      detail: !urlValidation.ok
+        ? `Expected certified HealthTimes Staging origin rejected (${urlValidation.reason})`
+        : "Expected HealthTimes Staging URL and modern publishable key are not configured."
     });
     return { status: "misconfigured", checkedAt, projectRef, authorityNote, checks };
   }
@@ -142,13 +142,14 @@ export async function checkStagingConnectivity(
     detail: "Configured for the certified HealthTimes Staging project."
   });
 
+  const publishableKey = cfg.publishableKey.trim();
   const headers = {
-    apikey: cfg.publishableKey,
-    Authorization: `Bearer ${cfg.publishableKey}`
+    apikey: publishableKey,
+    Authorization: `Bearer ${publishableKey}`
   };
 
   try {
-    const response = await fetchFn(`${cfg.url}/auth/v1/settings`, { headers });
+    const response = await fetchFn(`${urlValidation.normalizedOrigin}/auth/v1/settings`, { headers });
     if (response.ok) {
       checks.push({
         key: "auth",
@@ -208,11 +209,13 @@ export async function checkStagingConnectivity(
 
     const directBoundaryClosed =
       !directQuotaOrNetOrCredFailure &&
+      Boolean(directError) &&
       (directError?.code === "42501" ||
         effectiveDirectStatus === 401 ||
         effectiveDirectStatus === 403 ||
-        /permission denied/i.test(directError?.message ?? "") ||
-        (!directError && (directData?.length ?? 0) === 0));
+        /permission denied|row-level security|insufficient_privilege/i.test(
+          directError?.message ?? ""
+        ));
 
     if (directQuotaOrNetOrCredFailure) {
       checks.push({
@@ -221,6 +224,15 @@ export async function checkStagingConnectivity(
         status: "fail",
         code: directClassified,
         detail: directError?.message || `Staging Data API check failed (${directClassified}).`
+      });
+    } else if (!directError && (directData?.length ?? 0) === 0) {
+      checks.push({
+        key: "database",
+        label: "Database / RLS boundary",
+        status: "fail",
+        code: "direct_table_boundary_unproven",
+        detail:
+          "Direct anonymous stories SELECT returned HTTP 200 with 0 rows; authorization denial is unproven."
       });
     } else if (!directBoundaryClosed) {
       checks.push({

@@ -16,6 +16,8 @@ const stagingEnv = eas.build?.staging?.env ?? {};
 const stagingUrl = stagingEnv.EXPO_PUBLIC_SUPABASE_URL;
 const stagingKey = stagingEnv.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
+const realConfigMod = loadTs("src/platform/config.ts");
+
 function loadConnectivityWithMocks({
   hasConfig = true,
   url = stagingUrl,
@@ -30,8 +32,16 @@ function loadConnectivityWithMocks({
   sessionResult = { data: { session: null }, error: null }
 }) {
   const originalFetch = globalThis.fetch;
+  const counters = {
+    fetchCalls: 0,
+    fetchTargets: [],
+    clientCalls: 0,
+    rpcCalls: 0
+  };
   const mockedFetch = async (targetUrl) => {
     const s = String(targetUrl);
+    counters.fetchCalls += 1;
+    counters.fetchTargets.push(s);
     if (s.includes("/auth/v1/settings")) {
       if (authThrow) throw authThrow;
       return new Response(JSON.stringify(authBody), {
@@ -57,6 +67,7 @@ function loadConnectivityWithMocks({
       };
     },
     async rpc() {
+      counters.rpcCalls += 1;
       if (rpcResult instanceof Error) throw rpcResult;
       return rpcResult;
     },
@@ -79,6 +90,7 @@ function loadConnectivityWithMocks({
   const mod = loadTs("src/platform/connectivity.ts", {
     mocks: {
       "./config": {
+        ...realConfigMod,
         hasStagingConfig: hasConfig,
         stagingConfig: {
           url,
@@ -87,16 +99,20 @@ function loadConnectivityWithMocks({
         }
       },
       "./supabase": {
-        getStagingSupabaseClient: () => fakeClient
+        getStagingSupabaseClient: () => {
+          counters.clientCalls += 1;
+          return fakeClient;
+        }
       }
     }
   });
 
   return {
     mod,
-    async run() {
+    counters,
+    async run(deps) {
       try {
-        return await mod.checkStagingConnectivity();
+        return await mod.checkStagingConnectivity(deps);
       } finally {
         globalThis.fetch = originalFetch;
       }
@@ -182,6 +198,7 @@ test("live read-only checkStagingConnectivity reports healthy against real stagi
   const mod = loadTs("src/platform/connectivity.ts", {
     mocks: {
       "./config": {
+        ...realConfigMod,
         hasStagingConfig: true,
         stagingConfig: {
           url: stagingUrl,
@@ -321,4 +338,272 @@ test("checkStagingConnectivity never equates 200 public RPC with privileged News
   assert.equal(sessionCheck?.code, "authenticated_role_required");
   assert.match(sessionCheck?.detail ?? "", /server-verified active staff role/i);
   assert.match(report.authorityNote ?? "", /active authenticated staff profile/i);
+});
+
+test("G3-RV-01: HTTP 200 with 0 rows on direct anonymous stories SELECT fails as direct_table_boundary_unproven", async () => {
+  const runner = loadConnectivityWithMocks({
+    directResult: {
+      data: [],
+      error: null,
+      status: 200
+    },
+    rpcResult: {
+      data: [{ id: "public-story-1" }],
+      error: null
+    }
+  });
+  const report = await runner.run();
+  assert.equal(report.status, "degraded");
+  assert.equal(runner.counters.rpcCalls, 0);
+  const dbCheck = report.checks.find((c) => c.key === "database");
+  assert.equal(dbCheck?.status, "fail");
+  assert.equal(dbCheck?.code, "direct_table_boundary_unproven");
+  assert.match(dbCheck?.detail ?? "", /authorization denial is unproven/i);
+});
+
+test("G3-RV-01: direct anonymous stories 200 null-data with no error also fails as direct_table_boundary_unproven", async () => {
+  const runner = loadConnectivityWithMocks({
+    directResult: {
+      data: null,
+      error: null,
+      status: 200
+    },
+    rpcResult: {
+      data: [{ id: "public-story-1" }],
+      error: null
+    }
+  });
+  const report = await runner.run();
+  assert.equal(report.status, "degraded");
+  assert.equal(runner.counters.rpcCalls, 0);
+  const dbCheck = report.checks.find((c) => c.key === "database");
+  assert.equal(dbCheck?.status, "fail");
+  assert.equal(dbCheck?.code, "direct_table_boundary_unproven");
+});
+
+test("G3-RV-02: checkStagingConnectivity pins exact staging origin and aborts before fetch or client creation", async () => {
+  const untrustedCases = [
+    {
+      label: "deceptive attacker host prefix",
+      url: "https://bzuvntbkevvuhfhqhkua.attacker.invalid",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "deceptive nested domain",
+      url: "https://bzuvntbkevvuhfhqhkua.supabase.co.attacker.invalid",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "extra subdomain prefix",
+      url: "https://evil.bzuvntbkevvuhfhqhkua.supabase.co",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "userinfo smuggling",
+      url: "https://user:pass@bzuvntbkevvuhfhqhkua.supabase.co",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "empty userinfo at-sign smuggling",
+      url: "https://@bzuvntbkevvuhfhqhkua.supabase.co",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "non-default port",
+      url: "https://bzuvntbkevvuhfhqhkua.supabase.co:8443",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "explicit default port",
+      url: "https://bzuvntbkevvuhfhqhkua.supabase.co:443",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "non-root path",
+      url: "https://bzuvntbkevvuhfhqhkua.supabase.co/rest/v1",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "query string",
+      url: "https://bzuvntbkevvuhfhqhkua.supabase.co?foo=bar",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "fragment",
+      url: "https://bzuvntbkevvuhfhqhkua.supabase.co#frag",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "plain HTTP",
+      url: "http://bzuvntbkevvuhfhqhkua.supabase.co",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: null
+    },
+    {
+      label: "retired staging project",
+      url: "https://gcdohgbmqhqwydgaxrcr.supabase.co",
+      expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+      expectedParsedRef: "gcdohgbmqhqwydgaxrcr"
+    },
+    {
+      label: "non-certified expectedProjectRef override",
+      url: "https://otherproj.supabase.co",
+      expectedProjectRef: "otherproj",
+      expectedParsedRef: "otherproj"
+    }
+  ];
+
+  for (const tc of untrustedCases) {
+    const runner = loadConnectivityWithMocks({
+      hasConfig: true,
+      url: tc.url,
+      publishableKey: stagingKey,
+      expectedProjectRef: tc.expectedProjectRef,
+      directResult: {
+        data: null,
+        error: { code: "42501", message: "permission denied" },
+        status: 401
+      },
+      rpcResult: { data: [], error: null }
+    });
+    const report = await runner.run();
+    assert.equal(report.status, "misconfigured", `${tc.label}: expected misconfigured`);
+    assert.equal(report.projectRef, tc.expectedParsedRef, `${tc.label}: unexpected projectRef`);
+    assert.equal(runner.counters.fetchCalls, 0, `${tc.label}: must make zero fetch calls`);
+    assert.equal(runner.counters.clientCalls, 0, `${tc.label}: must make zero getClient calls`);
+    const cfgCheck = report.checks.find((c) => c.key === "configuration");
+    assert.equal(cfgCheck?.status, "fail");
+    assert.equal(cfgCheck?.code, "misconfigured");
+  }
+
+  const trailingSlashRunner = loadConnectivityWithMocks({
+    hasConfig: true,
+    url: "https://BZUVNTBKEVVUHFHQHKUA.SUPABASE.CO/",
+    publishableKey: stagingKey,
+    expectedProjectRef: "bzuvntbkevvuhfhqhkua",
+    directResult: {
+      data: null,
+      error: { code: "42501", message: "permission denied for table stories" },
+      status: 401
+    },
+    rpcResult: { data: [{ id: "story-1" }], error: null }
+  });
+  const okReport = await trailingSlashRunner.run();
+  assert.equal(okReport.status, "healthy");
+  assert.equal(okReport.projectRef, "bzuvntbkevvuhfhqhkua");
+  assert.deepEqual(trailingSlashRunner.counters.fetchTargets, [
+    "https://bzuvntbkevvuhfhqhkua.supabase.co/auth/v1/settings"
+  ]);
+  assert.equal(trailingSlashRunner.counters.clientCalls, 1);
+});
+
+test("G3-RV-02: config.ts and supabase.ts reject untrusted origins before createClient is invoked", () => {
+  const prevUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const prevKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+  try {
+    process.env.EXPO_PUBLIC_SUPABASE_URL = "https://bzuvntbkevvuhfhqhkua.attacker.invalid";
+    process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test_key";
+
+    const poisonedConfigMod = loadTs("src/platform/config.ts");
+    assert.equal(poisonedConfigMod.hasStagingConfig, false);
+    assert.equal(
+      poisonedConfigMod.validateTrustedStagingSupabaseUrl(
+        "https://bzuvntbkevvuhfhqhkua.attacker.invalid"
+      ).ok,
+      false
+    );
+    assert.equal(
+      poisonedConfigMod.validateTrustedStagingSupabaseUrl(
+        "https://gcdohgbmqhqwydgaxrcr.supabase.co"
+      ).ok,
+      false
+    );
+
+    let createClientCalls = 0;
+    const supabaseFromPoisoned = loadTs("src/platform/supabase.ts", {
+      mocks: {
+        "@supabase/supabase-js": {
+          createClient: (...args) => {
+            createClientCalls += 1;
+            return { args };
+          }
+        },
+        "react-native": { Platform: { OS: "web" } },
+        "../security/auth-storage": {
+          healthTimesAuthStorage: {
+            getItem: async () => null,
+            setItem: async () => {},
+            removeItem: async () => {}
+          }
+        },
+        "./config": poisonedConfigMod
+      }
+    });
+
+    assert.throws(() => supabaseFromPoisoned.getStagingSupabaseClient(), /missing or invalid/i);
+    assert.throws(
+      () =>
+        supabaseFromPoisoned.createValidatedStagingSupabaseClient(
+          {
+            url: "https://bzuvntbkevvuhfhqhkua.attacker.invalid",
+            publishableKey: "sb_publishable_test_key",
+            expectedProjectRef: "bzuvntbkevvuhfhqhkua"
+          },
+          () => {
+            createClientCalls += 1;
+            return {};
+          }
+        ),
+      /Untrusted Supabase origin/i
+    );
+    assert.equal(createClientCalls, 0);
+
+    process.env.EXPO_PUBLIC_SUPABASE_URL = "https://bzuvntbkevvuhfhqhkua.supabase.co/";
+    const validConfigMod = loadTs("src/platform/config.ts");
+    assert.equal(validConfigMod.hasStagingConfig, true);
+    assert.equal(
+      validConfigMod.stagingConfig.url,
+      "https://bzuvntbkevvuhfhqhkua.supabase.co"
+    );
+
+    let createdWithUrl = null;
+    const supabaseFromValid = loadTs("src/platform/supabase.ts", {
+      mocks: {
+        "@supabase/supabase-js": {
+          createClient: (url) => {
+            createdWithUrl = url;
+            return { ok: true };
+          }
+        },
+        "react-native": { Platform: { OS: "web" } },
+        "../security/auth-storage": {
+          healthTimesAuthStorage: {
+            getItem: async () => null,
+            setItem: async () => {},
+            removeItem: async () => {}
+          }
+        },
+        "./config": validConfigMod
+      }
+    });
+    const clientInstance = supabaseFromValid.getStagingSupabaseClient();
+    assert.deepEqual(clientInstance, { ok: true });
+    assert.equal(createdWithUrl, "https://bzuvntbkevvuhfhqhkua.supabase.co");
+  } finally {
+    if (prevUrl === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_URL;
+    else process.env.EXPO_PUBLIC_SUPABASE_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    else process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = prevKey;
+  }
 });

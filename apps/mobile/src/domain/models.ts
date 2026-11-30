@@ -316,6 +316,7 @@ export type PlatformConnectivityCode =
   | "network_unavailable"
   | "data_api_and_public_rpc_reachable"
   | "anonymous_direct_denied"
+  | "direct_table_boundary_unproven"
   | "direct_table_exposed"
   | "rls_or_capability_error"
   | "storage_reachable"
