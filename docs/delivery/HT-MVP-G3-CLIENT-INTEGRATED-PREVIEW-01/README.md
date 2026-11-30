@@ -10,6 +10,16 @@
 
 ---
 
+## `REUNIFICATION-EXEC-01` Addendum (Owner-Authorized Publication, Merge #153 & G2 Recovery Proof)
+
+| Document / Artifact | Purpose |
+| :--- | :--- |
+| [`REUNIFICATION-EXEC-01-RECEIPT.md`](REUNIFICATION-EXEC-01-RECEIPT.md) | Workstreams A–E receipt (`955e62ee -> 8a7d52d1` SSH push, `UI-02` 6/6 & `Phase 10 Visual` 3/3 PASS, Expo SDK 57 patch remediation, `#153` merge & `#156` retarget, non-release boundaries) |
+| [`REUNIFICATION-EXEC-01-G2-RECOVERY-AND-UAT-PACKET.md`](REUNIFICATION-EXEC-01-G2-RECOVERY-AND-UAT-PACKET.md) | Sanitized G2 PG17 recovery proof (`RTO=4.07s`, `80,689` rows, `127/127` RLS, `11` RPC quarantine, AES-256 checksums, RPO limits), `112`-migration reconciliation, checksum-bound `20261102160000`/`20261107130000` DDL packet, and `7` preserved blocked UAT cases |
+| [`evidence/reunification-exec-01-summary.json`](evidence/reunification-exec-01-summary.json) | Sanitized machine-readable execution telemetry (`NOT_BASELINED`) |
+
+---
+
 ## R5 Package Index (Current Exact-Head Publication & Acceptance Stop-Gate — R1–R4 Preserved Immutable)
 
 | Document / Artifact | Purpose |
