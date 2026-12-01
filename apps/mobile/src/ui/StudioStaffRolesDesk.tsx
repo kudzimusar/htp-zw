@@ -1074,7 +1074,7 @@ export function StudioStaffRolesDesk({
     setError(null);
     try {
       const res = await services.newsroomStaff.createInvitation(input);
-      setActionMessage(`Invitation sent to ${res.email} as ${res.role}.`);
+      setActionMessage(`Supabase Auth accepted the invitation request for ${res.email} (${res.role}). Mailbox delivery and activation are not yet verified.`);
       await loadDirectory();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
