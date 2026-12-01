@@ -28,6 +28,28 @@ export function loadTs(relativePath,{mocks={}}={}){
 
     const localRequire=(specifier)=>{
       if(Object.prototype.hasOwnProperty.call(mocks,specifier)) return mocks[specifier];
+      if(specifier === "expo-router/head"){
+        // Document-head manager (G5 route metadata): renders nothing outside a browser.
+        return { __esModule: true, default: () => null };
+      }
+      if(specifier === "expo-constants"){
+        return {
+          default: { expoConfig: { experiments: { baseUrl: "" } } },
+          expoConfig: { experiments: { baseUrl: "" } }
+        };
+      }
+      if(specifier === "@react-native-async-storage/async-storage"){
+        return {
+          default: {
+            getItem: async () => null,
+            setItem: async () => {},
+            removeItem: async () => {}
+          },
+          getItem: async () => null,
+          setItem: async () => {},
+          removeItem: async () => {}
+        };
+      }
       if(specifier.startsWith(".")){
         const base=normalize(join(dirname(normalized),specifier));
         const candidates=extname(base)

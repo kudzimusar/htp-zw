@@ -1,0 +1,3746 @@
+{
+  "executedAt": "2026-11-29T07:59:51.484Z",
+  "baseUrl": "http://127.0.0.1:8098",
+  "mediaBase": "https://healthtimes-media.pages.dev",
+  "cloudflareMedia": [
+    {
+      "id": "media-1",
+      "slug": "zimbabwe-strengthens-social-contracting-as-hiv-donor-funding-shrinks",
+      "url": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+      "provenance": "https://healthtimes-media.pages.dev",
+      "status": 200,
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback+magic-bytes",
+      "contentType": "image/jpeg",
+      "headContentLength": 0,
+      "contentLength": 185556,
+      "imageDecoded": true,
+      "failureReason": null,
+      "result": "PASS"
+    },
+    {
+      "id": "media-2",
+      "slug": "ahf-urges-zimbabwe-to-join-borrowers-forum-amid-debt-crisis",
+      "url": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+      "provenance": "https://healthtimes-media.pages.dev",
+      "status": 200,
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback+magic-bytes",
+      "contentType": "image/jpeg",
+      "headContentLength": 0,
+      "contentLength": 182295,
+      "imageDecoded": true,
+      "failureReason": null,
+      "result": "PASS"
+    },
+    {
+      "id": "media-3",
+      "slug": "africa-cdc-ebola-contact-tracing-community-deaths-drc",
+      "url": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+      "provenance": "https://healthtimes-media.pages.dev",
+      "status": 200,
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback+magic-bytes",
+      "contentType": "image/jpeg",
+      "headContentLength": 0,
+      "contentLength": 151328,
+      "imageDecoded": true,
+      "failureReason": null,
+      "result": "PASS"
+    },
+    {
+      "id": "media-4",
+      "slug": "meet-dr-neddy-zimbabwes-fourth-female-orthopaedic-surgeon",
+      "url": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+      "provenance": "https://healthtimes-media.pages.dev",
+      "status": 200,
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback+magic-bytes",
+      "contentType": "image/png",
+      "headContentLength": 0,
+      "contentLength": 843586,
+      "imageDecoded": true,
+      "failureReason": null,
+      "result": "PASS"
+    },
+    {
+      "id": "media-5",
+      "slug": "chief-nyamaropa-orders-woman-to-pay-cow-over-alleged-hiv-transmission",
+      "url": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+      "provenance": "https://healthtimes-media.pages.dev",
+      "status": 200,
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback+magic-bytes",
+      "contentType": "image/jpeg",
+      "headContentLength": 0,
+      "contentLength": 88575,
+      "imageDecoded": true,
+      "failureReason": null,
+      "result": "PASS"
+    },
+    {
+      "id": "media-6",
+      "slug": "fiji-hiv-emergency-epidemic-spreads-beyond-drug-users",
+      "url": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+      "provenance": "https://healthtimes-media.pages.dev",
+      "status": 200,
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback+magic-bytes",
+      "contentType": "image/png",
+      "headContentLength": 0,
+      "contentLength": 2168067,
+      "imageDecoded": true,
+      "failureReason": null,
+      "result": "PASS"
+    },
+    {
+      "id": "media-7",
+      "slug": "not-in-my-constituency-zimbabwe-teenage-pregnancy-tags",
+      "url": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+      "provenance": "https://healthtimes-media.pages.dev",
+      "status": 200,
+      "headStatus": 200,
+      "getStatus": 200,
+      "methodUsed": "HEAD+GET-size-fallback+magic-bytes",
+      "contentType": "image/jpeg",
+      "headContentLength": 0,
+      "contentLength": 460879,
+      "imageDecoded": true,
+      "failureReason": null,
+      "result": "PASS"
+    }
+  ],
+  "totals": {
+    "cloudflarePass": 7,
+    "cloudflareTotal": 7,
+    "matrixPass": 78,
+    "matrixFail": 0,
+    "matrixTotal": 78
+  },
+  "matrix": [
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "home",
+      "routePath": "/",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 17,
+      "cloudflareLoadedCount": 16,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-home.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "explore",
+      "routePath": "/explore",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 8,
+      "cloudflareLoadedCount": 7,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-explore.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "article-public",
+      "routePath": "/article/source-ahf-urges-zimbabwe-to-join-borrowers-forum-amid-debt-crisis",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-article-public.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "article-premium",
+      "routePath": "/article/source-zimbabwe-strengthens-social-contracting-as-hiv-donor-funding-shrinks",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-article-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "authors",
+      "routePath": "/authors",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-authors.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "author-profile",
+      "routePath": "/author/michael-gwarisa",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 7,
+      "cloudflareLoadedCount": 6,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-author-profile.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "search",
+      "routePath": "/search",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 0,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-search.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "live",
+      "routePath": "/live",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-live.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "watch",
+      "routePath": "/watch",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-watch.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "saved",
+      "routePath": "/saved?tab=saved",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-saved.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "history",
+      "routePath": "/saved?tab=history",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 3,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-history.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "premium",
+      "routePath": "/premium",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 1,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "279px",
+      "width": 279,
+      "routeKey": "my",
+      "routePath": "/my",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/279px-my.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "home",
+      "routePath": "/",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 17,
+      "cloudflareLoadedCount": 16,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-home.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "explore",
+      "routePath": "/explore",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 8,
+      "cloudflareLoadedCount": 7,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-explore.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "article-public",
+      "routePath": "/article/source-ahf-urges-zimbabwe-to-join-borrowers-forum-amid-debt-crisis",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-article-public.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "article-premium",
+      "routePath": "/article/source-zimbabwe-strengthens-social-contracting-as-hiv-donor-funding-shrinks",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-article-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "authors",
+      "routePath": "/authors",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-authors.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "author-profile",
+      "routePath": "/author/michael-gwarisa",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 7,
+      "cloudflareLoadedCount": 6,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-author-profile.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "search",
+      "routePath": "/search",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 0,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-search.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "live",
+      "routePath": "/live",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-live.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "watch",
+      "routePath": "/watch",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-watch.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "saved",
+      "routePath": "/saved?tab=saved",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-saved.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "history",
+      "routePath": "/saved?tab=history",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 3,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-history.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "premium",
+      "routePath": "/premium",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 1,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "360px",
+      "width": 360,
+      "routeKey": "my",
+      "routePath": "/my",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/360px-my.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "home",
+      "routePath": "/",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 17,
+      "cloudflareLoadedCount": 16,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-home.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "explore",
+      "routePath": "/explore",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 8,
+      "cloudflareLoadedCount": 7,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-explore.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "article-public",
+      "routePath": "/article/source-ahf-urges-zimbabwe-to-join-borrowers-forum-amid-debt-crisis",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-article-public.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "article-premium",
+      "routePath": "/article/source-zimbabwe-strengthens-social-contracting-as-hiv-donor-funding-shrinks",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-article-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "authors",
+      "routePath": "/authors",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-authors.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "author-profile",
+      "routePath": "/author/michael-gwarisa",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 7,
+      "cloudflareLoadedCount": 6,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-author-profile.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "search",
+      "routePath": "/search",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 0,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-search.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "live",
+      "routePath": "/live",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-live.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "watch",
+      "routePath": "/watch",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-watch.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "saved",
+      "routePath": "/saved?tab=saved",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-saved.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "history",
+      "routePath": "/saved?tab=history",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 3,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-history.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "premium",
+      "routePath": "/premium",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 1,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "390px",
+      "width": 390,
+      "routeKey": "my",
+      "routePath": "/my",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/390px-my.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "home",
+      "routePath": "/",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 17,
+      "cloudflareLoadedCount": 16,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-home.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "explore",
+      "routePath": "/explore",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 8,
+      "cloudflareLoadedCount": 7,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-explore.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "article-public",
+      "routePath": "/article/source-ahf-urges-zimbabwe-to-join-borrowers-forum-amid-debt-crisis",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-article-public.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "article-premium",
+      "routePath": "/article/source-zimbabwe-strengthens-social-contracting-as-hiv-donor-funding-shrinks",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-article-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "authors",
+      "routePath": "/authors",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-authors.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "author-profile",
+      "routePath": "/author/michael-gwarisa",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 7,
+      "cloudflareLoadedCount": 6,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-author-profile.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "search",
+      "routePath": "/search",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 0,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-search.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "live",
+      "routePath": "/live",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-live.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "watch",
+      "routePath": "/watch",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-watch.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "saved",
+      "routePath": "/saved?tab=saved",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-saved.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "history",
+      "routePath": "/saved?tab=history",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 3,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-history.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "premium",
+      "routePath": "/premium",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 1,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "768px",
+      "width": 768,
+      "routeKey": "my",
+      "routePath": "/my",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/768px-my.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "home",
+      "routePath": "/",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 17,
+      "cloudflareLoadedCount": 16,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-home.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "explore",
+      "routePath": "/explore",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 8,
+      "cloudflareLoadedCount": 7,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-explore.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "article-public",
+      "routePath": "/article/source-ahf-urges-zimbabwe-to-join-borrowers-forum-amid-debt-crisis",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 3,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-article-public.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "article-premium",
+      "routePath": "/article/source-zimbabwe-strengthens-social-contracting-as-hiv-donor-funding-shrinks",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 3,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-article-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "authors",
+      "routePath": "/authors",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-authors.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "author-profile",
+      "routePath": "/author/michael-gwarisa",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 7,
+      "cloudflareLoadedCount": 6,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-author-profile.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "search",
+      "routePath": "/search",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-search.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "live",
+      "routePath": "/live",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-live.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "watch",
+      "routePath": "/watch",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-watch.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "saved",
+      "routePath": "/saved?tab=saved",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-saved.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "history",
+      "routePath": "/saved?tab=history",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 3,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-history.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "premium",
+      "routePath": "/premium",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 1,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1280px",
+      "width": 1280,
+      "routeKey": "my",
+      "routePath": "/my",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1280px-my.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "home",
+      "routePath": "/",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 17,
+      "cloudflareLoadedCount": 16,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-home.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "explore",
+      "routePath": "/explore",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 8,
+      "cloudflareLoadedCount": 7,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-explore.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "article-public",
+      "routePath": "/article/source-ahf-urges-zimbabwe-to-join-borrowers-forum-amid-debt-crisis",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 3,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-article-public.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "article-premium",
+      "routePath": "/article/source-zimbabwe-strengthens-social-contracting-as-hiv-donor-funding-shrinks",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 3,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": true,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-article-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "authors",
+      "routePath": "/authors",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-authors.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "author-profile",
+      "routePath": "/author/michael-gwarisa",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 7,
+      "cloudflareLoadedCount": 6,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/01/enhanced_1200x665.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/Chief-Nyamaropa.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 700
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-sa-4-0.jpg.png",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-parliamentarians-not-in-my-constituency-teenage-pregnancy.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 904
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-author-profile.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "search",
+      "routePath": "/search",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-search.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "live",
+      "routePath": "/live",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-live.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "watch",
+      "routePath": "/watch",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-watch.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "saved",
+      "routePath": "/saved?tab=saved",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-saved.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "history",
+      "routePath": "/saved?tab=history",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 3,
+      "cloudflareLoadedCount": 2,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        },
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg",
+          "naturalWidth": 1200,
+          "naturalHeight": 800
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-history.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "premium",
+      "routePath": "/premium",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 2,
+      "cloudflareLoadedCount": 1,
+      "cloudflareImgDetails": [
+        {
+          "src": "https://healthtimes-media.pages.dev/wordpress/2026/09/zimbabwe-social-contracting-hiv-financing-dialogue.jpg",
+          "naturalWidth": 1200,
+          "naturalHeight": 665
+        }
+      ],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-premium.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    },
+    {
+      "viewport": "1920px",
+      "width": 1920,
+      "routeKey": "my",
+      "routePath": "/my",
+      "httpStatus": 200,
+      "hasExpectedText": true,
+      "overflowPx": 0,
+      "totalImgs": 1,
+      "cloudflareLoadedCount": 0,
+      "cloudflareImgDetails": [],
+      "brokenImgsCount": 0,
+      "leakedUnapprovedLeadsCount": 0,
+      "sharePresent": false,
+      "missingAltCount": 0,
+      "http402Count": 0,
+      "cspViolationsCount": 0,
+      "pageErrorsCount": 0,
+      "consoleErrorsCount": 0,
+      "failedRequestsCount": 0,
+      "screenshot": "docs/delivery/HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01/evidence/r3-lr03-screenshots/1920px-my.png",
+      "result": "PASS",
+      "diagnostics": {
+        "loadError": null,
+        "pageErrors": [],
+        "consoleErrors": [],
+        "http402Urls": [],
+        "cspViolations": [],
+        "brokenImgs": [],
+        "failedRequests": []
+      }
+    }
+  ]
+}

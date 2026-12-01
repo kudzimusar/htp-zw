@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { loadTs } from "./ts-module-loader.mjs";
 
 const root=join(dirname(fileURLToPath(import.meta.url)),"..");
 const repoRoot=join(root,"..","..");
@@ -16,7 +17,7 @@ const eas=JSON.parse(read("eas.json"));
 const env=eas.build?.staging?.env ?? {};
 const url=env.EXPO_PUBLIC_SUPABASE_URL;
 const key=env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-assert.match(url,/^https:\/\/gcdohgbmqhqwydgaxrcr\.supabase\.co$/);
+assert.match(url,/^https:\/\/bzuvntbkevvuhfhqhkua\.supabase\.co$/);
 assert.match(key,/^sb_publishable_/);
 
 async function rpc(name,args={}){
@@ -39,6 +40,7 @@ function compileModule(path){
   new Function("module","exports","require",output)(
     module,module.exports,(name)=>{
       if(name.startsWith("../domain/")) return {};
+      if(name==="../services/public-media-origin") return loadTs("src/services/public-media-origin.ts");
       throw new Error("Unexpected runtime import "+name);
     }
   );

@@ -1,10 +1,21 @@
 import { chromium } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+function readAudioPlaybackCapability() {
+  const capPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "apps", "mobile", "src", "launch", "reader-capabilities.ts");
+  const source = fs.readFileSync(capPath, "utf8");
+  const match = source.match(/audioPlayback:\s*(true|false)/);
+  if (!match) throw new Error("Missing audioPlayback launch capability in " + capPath);
+  return match[1] === "true";
+}
+
+const audioPlaybackEnabled = readAudioPlaybackCapability();
 
 const base=process.env.UI06_BASE_URL||"http://127.0.0.1:4174";
 const sha=process.env.EXPECTED_SHA||"unknown";
-const teaserEndpoint="https://gcdohgbmqhqwydgaxrcr.supabase.co/rest/v1/rpc/ag05_public_story_teaser_document";
+const teaserEndpoint="https://bzuvntbkevvuhfhqhkua.supabase.co/rest/v1/rpc/ag05_public_story_teaser_document";
 const premiumReferencePath="/2026/09/18/zimbabwe-strengthens-social-contracting-as-hiv-donor-funding-shrinks/";
 const out="ui06-phase6c-final-evidence";
 const publicArticleId="source-ahf-urges-zimbabwe-to-join-borrowers-forum-amid-debt-crisis";
@@ -102,7 +113,7 @@ async function bodyText(page,value,label,timeout=30000){
 async function loadPremiumTeaserAuthority(){
   const url=String(process.env.EXPO_PUBLIC_SUPABASE_URL||"").replace(/\/$/,"");
   const key=String(process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY||"");
-  if(url!=="https://gcdohgbmqhqwydgaxrcr.supabase.co")fail("Premium authority","unexpected staging URL","P0");
+  if(url!=="https://bzuvntbkevvuhfhqhkua.supabase.co")fail("Premium authority","unexpected staging URL","P0");
   if(!/^sb_publishable_/.test(key)||/service_role/i.test(key))fail("Premium authority","publishable credential unavailable","P0");
   const response=await fetch(teaserEndpoint,{
     method:"POST",
@@ -258,16 +269,20 @@ try{
     const requests=[];page.on("request",r=>requests.push(r.url()));
     await installPremiumTeaserAuthority(page,premiumTeaserAuthority);
     await open(page,"/article/"+premiumArticleId,"Premium journey");
-    const journeyPreview=page.getByText("PREMIUM PREVIEW",{exact:true}).first();
-    if(await journeyPreview.isVisible().catch(()=>false)){
+    const offline=page.getByRole("button",{name:/Download article for offline reading|Offline/});
+    if(await offline.count()){await offline.click();await bodyText(page,"Offline download isn't available for Premium articles","Premium offline restriction");}
+    const resolvedEntry=await anyText(
+      page,
+      ["PREMIUM PREVIEW","Continue reading with HealthTimes Premium"],
+      "Premium journey entry state"
+    );
+    if(resolvedEntry==="PREMIUM PREVIEW"){
       await bodyText(page,"Continue reading with HealthTimes Premium","Premium preview-to-lock boundary",45000);
     }else{
       await bodyText(page,"Continue reading with HealthTimes Premium","Premium locked boundary",30000);
     }
     const protectedContentRequests=requests.filter(u=>decodeURIComponent(u).toLowerCase().includes("wp-json/wp/v2")&&decodeURIComponent(u).toLowerCase().includes("content"));
     if(protectedContentRequests.length)fail("Premium security","anonymous browser requested WordPress content field: "+protectedContentRequests.join(" | "),"P0");
-    const offline=page.getByRole("button",{name:/Download article for offline reading|Offline/});
-    if(await offline.count()){await offline.click();await bodyText(page,"Offline download isn't available for Premium articles","Premium offline restriction");}
     const prompt=page.getByTestId("premium-subscription-prompt");
     const promptPrimary=page.getByTestId("premium-prompt-primary");
     const promptHeading=page.getByRole("heading",{name:"Keep reading with HealthTimes Premium",exact:true});
@@ -358,8 +373,14 @@ try{
     const input=page.getByRole("textbox",{name:"Search HealthTimes"});await input.focus();await input.fill("health");await input.press("Enter");
     const focus1=await geometry(page);
     await page.goto(base+"/article/"+publicArticleId,{waitUntil:"domcontentloaded"});await page.getByRole("button",{name:"Save article"}).waitFor({timeout:30000});
-    const actions=["Save article","Listen to article","Share article","Download article for offline reading"];const touch=[];
+    const actions=audioPlaybackEnabled
+      ? ["Save article","Listen to article","Share article","Download article for offline reading"]
+      : ["Save article","Share article","Download article for offline reading"];
+    const touch=[];
     for(const name of actions){const el=page.getByRole("button",{name}).first();const box=await el.boundingBox();touch.push({name,width:Math.round(box?.width||0),height:Math.round(box?.height||0)});}
+    if(!audioPlaybackEnabled && (await page.getByRole("button",{name:"Listen to article"}).count())>0){
+      fail("Accessibility","Unexpected Listen to article toolbar button while audioPlayback capability is disabled","P1");
+    }
     if(touch.some(x=>x.width<40||x.height<40))fail("Accessibility","critical Article touch target below 40px: "+JSON.stringify(touch),"P2");
     await page.goto(base+"/edition",{waitUntil:"domcontentloaded"});await noLoading(page,["Loading edition preferences…"]);
     const radios=await page.getByRole("radio").count();if(radios<1)fail("Accessibility","Edition radio semantics absent","P2");

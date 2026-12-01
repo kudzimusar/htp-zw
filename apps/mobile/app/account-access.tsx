@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import * as Linking from "expo-linking";
-import { Chip, Page, Section, SectionHeader } from "../src/ui/Layout";
+import { useRouter } from "expo-router";
+import { Chip, Page, PolicyLinks, Section, SectionHeader } from "../src/ui/Layout";
+import { parseAccountCallback } from "../src/growth/deepLinks";
 import { services } from "../src/services";
 import { layout, radius, spacing } from "../src/theme/tokens";
 import { useAppearance } from "../src/theme/AppearanceProvider";
@@ -9,12 +11,14 @@ import { useAppearance } from "../src/theme/AppearanceProvider";
 type Mode = "sign-in" | "register" | "recovery" | "new-password";
 
 export default function AccountAccessScreen(){
+  const router=useRouter();
   const { palette }=useAppearance();
   const [mode,setMode]=useState<Mode>("sign-in");
   const [email,setEmail]=useState("");
   const [password,setPassword]=useState("");
   const [displayName,setDisplayName]=useState("");
   const [status,setStatus]=useState("");
+  const consumedCallbacks=useRef(new Set<string>());
 
   const validEmail=email.trim().includes("@");
   const strongEnough=password.length>=8;
@@ -23,13 +27,27 @@ export default function AccountAccessScreen(){
     let active=true;
 
     const consume=async(url:string|null)=>{
-      if(!url || !url.includes("account-access")) return;
+      const callback=parseAccountCallback(url);
+      // Callback codes are one-time: a second attempt would overwrite the result.
+      if(!url || !callback || consumedCallbacks.current.has(url)) return;
+      consumedCallbacks.current.add(url);
       const result=await services.auth.handleAuthCallback(url);
       if(!active) return;
       setStatus(result.message);
 
       if(result.status==="success"){
-        if(url.includes("mode=recovery")){
+        if(callback.mode==="owner-activation"){
+          const ownerResult=await services.newsroomStaff.bootstrapOwner();
+          if(!active) return;
+          if(!ownerResult.success){
+            setStatus(ownerResult.error ?? "Owner activation could not be completed after email verification.");
+            return;
+          }
+          setStatus("Owner email confirmed. Publisher / Owner activation completed.");
+          router.replace("/studio" as never);
+          return;
+        }
+        if(callback.mode==="recovery"){
           setMode("new-password");
           setPassword("");
         }else{
@@ -39,13 +57,15 @@ export default function AccountAccessScreen(){
     };
 
     void Linking.getInitialURL().then(consume);
-    const subscription=Linking.addEventListener("url",({url})=>{ void consume(url); });
+    // On web this event fires for every window "message", which would re-run the
+    // one-time auth callback and owner bootstrap. Web callbacks arrive as page loads.
+    const subscription=Platform.OS==="web" ? null : Linking.addEventListener("url",({url})=>{ void consume(url); });
 
     return ()=>{
       active=false;
-      subscription.remove();
+      subscription?.remove();
     };
-  },[]);
+  },[router]);
 
   const submit=async()=>{
     setStatus("");
@@ -84,6 +104,13 @@ export default function AccountAccessScreen(){
       ? await services.auth.signInWithPassword(email.trim(),password)
       : await services.auth.registerReader(email.trim(),password,displayName);
     setStatus(result.message);
+
+    if(result.status==="success" && mode==="sign-in"){
+      const snap=await services.authorization.getSnapshot();
+      if(snap?.status==="authorized"){
+        router.replace("/studio" as never);
+      }
+    }
   };
 
   const resend=async()=>{
@@ -173,14 +200,22 @@ export default function AccountAccessScreen(){
           )}
 
           {!!status && <Text accessibilityLiveRegion="polite" style={[styles.status,{color:palette.inkMuted}]}>{status}</Text>}
+          <PolicyLinks />
         </View>
       </Section>
 
       <Section>
         <View style={[styles.security,{borderLeftColor:palette.blue}]}>
-          <Text style={[styles.securityTitle,{color:palette.ink}]}>Reader identity is not Studio authority</Text>
-          <Text style={[styles.securityText,{color:palette.inkMuted}]}>A signed-in reader cannot grant themselves staff roles or publishing capabilities. Studio privileges require an AG-06 server-issued capability snapshot.</Text>
-          <Text style={[styles.securityText,{color:palette.inkMuted}]}>Email verification and password-recovery links return to this screen. Native sessions are persisted with SecureStore; web uses the compatible browser storage fallback.</Text>
+          <Text style={[styles.securityTitle,{color:palette.ink}]}>Newsroom Staff & Studio Access</Text>
+          <Text style={[styles.securityText,{color:palette.inkMuted}]}>Staff and Owner privileges require server-issued capability credentials. If you are an authorized newsroom staff member or Publisher / Owner, you can jump directly into Studio or activate your account:</Text>
+          <View style={{flexDirection:"row",gap:spacing.md,marginTop:spacing.sm,flexWrap:"wrap"}}>
+            <Pressable accessibilityRole="button" onPress={()=>router.push("/studio" as never)} style={[styles.primary,{backgroundColor:"#102A3F"}]}>
+              <Text style={[styles.primaryText,{color:"#70D1D1"}]}>Open Newsroom Studio →</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={()=>router.push("/studio/activate" as never)} style={[styles.primary,{backgroundColor:palette.paperMuted,borderWidth:1,borderColor:palette.border}]}>
+              <Text style={[styles.primaryText,{color:palette.ink}]}>First Owner Activation →</Text>
+            </Pressable>
+          </View>
         </View>
       </Section>
     </Page>

@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { loadTs } from "./ts-module-loader.mjs";
 
 const root=join(dirname(fileURLToPath(import.meta.url)),"..");
 const read=(path)=>readFileSync(join(root,path),"utf8");
@@ -14,7 +15,7 @@ const key=env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
 assert.equal(typeof url,"string");
 assert.equal(typeof key,"string");
-assert.match(url,/^https:\/\/gcdohgbmqhqwydgaxrcr\.supabase\.co$/);
+assert.match(url,/^https:\/\/bzuvntbkevvuhfhqhkua\.supabase\.co$/);
 assert.match(key,/^sb_publishable_/);
 assert.doesNotMatch(key,/service_role/i);
 
@@ -35,7 +36,12 @@ const mapperOutput=ts.transpileModule(mapperSource,{
 }).outputText;
 const mapperModule={exports:{}};
 new Function("module","exports","require",mapperOutput)(
-  mapperModule,mapperModule.exports,(name)=>{throw new Error("Unexpected runtime import "+name);}
+  mapperModule,mapperModule.exports,(name)=>{
+    if(name==="./public-media-origin") {
+      return loadTs("src/services/public-media-origin.ts");
+    }
+    throw new Error("Unexpected runtime import "+name);
+  }
 );
 const {mapMigratedStoryDocument}=mapperModule.exports;
 
@@ -161,7 +167,7 @@ test("9 byline date and accepted section provenance survive without invented geo
 test("10 Search Explore category and author paths use migrated authoritative records",()=>{
   const adapter=read("src/services/migrated-corpus.ts");
   const explore=read("app/(reader)/explore.tsx");
-  const search=read("app/search.tsx");
+  const search=read("app/(reader)/search.tsx");
   assert.match(adapter,/const searchService: SearchService/);
   assert.match(adapter,/loadContext\("category"/);
   assert.match(adapter,/loadContext\("author"/);
