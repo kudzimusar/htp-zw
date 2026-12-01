@@ -60,15 +60,19 @@ jobs:
           fi
 
           IS_G3_CANDIDATE=false
+          IS_UNIFIED_CANDIDATE=false
           if [ "$IS_G2_BRANCH" != "true" ] && [[ "$CANDIDATE_REF" =~ ^feat/ht-g3- ]] && git merge-base --is-ancestor 46f3b0bd0d7b3da7c929b723e673f7bf73fd424c "$CANDIDATE_SHA" 2>/dev/null; then
             IS_G3_CANDIDATE=true
           elif [ "$IS_G2_BRANCH" != "true" ] && [[ "$CANDIDATE_REF" =~ ^fix/ht-mvp-owner-uat-p0- ]] && git merge-base --is-ancestor 7434e70d632e122a1c3feb773d0a81d2921bc854 "$CANDIDATE_SHA" 2>/dev/null; then
             IS_G3_CANDIDATE=true
+          elif [ "$IS_G2_BRANCH" != "true" ] && node scripts/release/classify-icr05b-unified-scope.mjs --ref "$CANDIDATE_REF" --sha "$CANDIDATE_SHA" > /tmp/ht-unified-scope-classification.json; then
+            IS_G3_CANDIDATE=true
+            IS_UNIFIED_CANDIDATE=true
           fi
 
           if [ "$IS_G3_CANDIDATE" = "true" ]; then
-            echo "[G3-PREVIEW-CI] G3 candidate ref '$CANDIDATE_REF' (commit '$CANDIDATE_SHA', descendant of accepted G2 parent 46f3b0b) detected."
-            echo "[G3-PREVIEW-CI] G2 staging UAT route proof is NOT applicable to non-live G3 preview scope."
+            echo "[G3-PREVIEW-CI] G3 candidate ref '$CANDIDATE_REF' (commit '$CANDIDATE_SHA', is_unified='$IS_UNIFIED_CANDIDATE') detected."
+            echo "[G3-PREVIEW-CI] G2 staging UAT route proof is NOT applicable to non-live G3/unified containment scope."
             
             echo "[G3-PREVIEW-CI] Executing G3 isolated preview security suite..."
             node --test tests/g3-isolated-preview-security.test.mjs
@@ -78,27 +82,36 @@ jobs:
             node --test tests/g3-manifest-verification-tamper.test.mjs
             MANIFEST_TAMPER_PASS=true
 
+            echo "[G3-PREVIEW-CI] Executing unified ICR05B branch/SHA/ancestry negative containment suite..."
+            node --test tests/g3-unified-icr05b-scope.test.mjs
+            UNIFIED_CONTAINMENT_PASS=true
+
             MANIFEST_VERIFIED=false
             MANIFEST_STATUS="DEFERRED_TO_G3_ARTIFACT_JOB"
 
             export PREVIEW_ISOLATION_PASS
             export MANIFEST_TAMPER_PASS
+            export UNIFIED_CONTAINMENT_PASS
+            export IS_UNIFIED_CANDIDATE
             export MANIFEST_VERIFIED
             export MANIFEST_STATUS
 
-            # Write dedicated G3 preview attestation evidence file (distinct from G2, strictly truthful)
+            # Write dedicated G3 preview / unified containment attestation without granting live G2 authority
             node -e '
               const fs = require("node:fs");
+              const isUnified = process.env.IS_UNIFIED_CANDIDATE === "true";
               fs.writeFileSync("/tmp/ht-g3-preview-security-attestation.json", JSON.stringify({
                 workflow: "HT-MVP-UIAT-01-R3-ICR05B",
-                scope: "g3-preview-security-isolation",
+                scope: isUnified ? "unified-reunification-non-live-containment" : "g3-preview-security-isolation",
                 candidateRef: process.env.CANDIDATE_REF,
                 candidateSha: process.env.CANDIDATE_SHA,
                 g2ParentSha: "46f3b0bd0d7b3da7c929b723e673f7bf73fd424c",
                 provenanceVerified: true,
                 g2StagingUatCertified: false,
+                g2LiveExecutionAuthorized: false,
                 sourcePreviewIsolationTested: process.env.PREVIEW_ISOLATION_PASS === "true",
                 manifestTamperControlsCertified: process.env.MANIFEST_TAMPER_PASS === "true",
+                unifiedScopeContainmentCertified: process.env.UNIFIED_CONTAINMENT_PASS === "true",
                 compiledArtifactCertificationJob: "g3-isolated-artifact-certification",
                 manifestVerificationCertified: false,
                 manifestVerificationStatus: "DEFERRED_TO_G3_ARTIFACT_JOB",
@@ -108,9 +121,10 @@ jobs:
             # Record explicit G2 status note without certifying G2 UAT routes
             node -e '
               const fs = require("node:fs");
+              const isUnified = process.env.IS_UNIFIED_CANDIDATE === "true";
               fs.writeFileSync("/tmp/ht-g2-uat-route-status.json", JSON.stringify({
-                status: "NOT_EXECUTED_NON_LIVE_G3_PREVIEW_SCOPE",
-                message: "G2 authenticated staging UAT route proof is not certified by non-live G3 preview tests.",
+                status: isUnified ? "NOT_EXECUTED_NON_LIVE_UNIFIED_INTEGRATION_SCOPE" : "NOT_EXECUTED_NON_LIVE_G3_PREVIEW_SCOPE",
+                message: "G2 authenticated staging UAT route proof is not certified or authorized by non-live G3/unified containment tests.",
                 g2AllowedBranches: ["release/ht-mvp-2.0-final", "fix/ht-g2-rbac-session-boundary"],
                 candidateRef: process.env.CANDIDATE_REF,
                 candidateSha: process.env.CANDIDATE_SHA
@@ -228,6 +242,8 @@ jobs:
             IS_G3=true
           elif [ "$IS_G2_BRANCH" != "true" ] && [[ "$CANDIDATE_REF" =~ ^fix/ht-mvp-owner-uat-p0- ]] && git merge-base --is-ancestor 7434e70d632e122a1c3feb773d0a81d2921bc854 "$CANDIDATE_SHA" 2>/dev/null; then
             IS_G3=true
+          elif [ "$IS_G2_BRANCH" != "true" ] && node scripts/release/classify-icr05b-unified-scope.mjs --ref "$CANDIDATE_REF" --sha "$CANDIDATE_SHA" >/dev/null; then
+            IS_G3=true
           fi
           echo "is_g3=$IS_G3" >> "$GITHUB_OUTPUT"
           echo "[G3-ARTIFACT-JOB] Candidate ref '$CANDIDATE_REF' (SHA '$CANDIDATE_SHA'), is_g3=$IS_G3"
@@ -241,7 +257,7 @@ jobs:
       # Cloudflare public-media origin the P0 endurance gate certifies on these branches.
       # The accepted P0 branch artifact keeps its certified configuration.
       - name: CI egress control - use the verified Cloudflare mirror in the launch candidate artifact
-        if: steps.check-scope.outputs.is_g3 == 'true' && startsWith(github.head_ref || github.ref_name, 'fix/ht-mvp-owner-uat-p0-launch-')
+        if: steps.check-scope.outputs.is_g3 == 'true' && startsWith(github.head_ref || github.ref_name, 'fix/ht-mvp-owner-uat-p0-launch-') || (steps.check-scope.outputs.is_g3 == 'true' && (github.head_ref || github.ref_name) == 'integration/ht-mvp-reunification-release-close-01')
         shell: bash
         run: bash scripts/ci/public-media-mirror.sh enable
       - name: Build and Package Clean Vercel Preview Output Artifact (DEF-G3-05)
@@ -269,7 +285,7 @@ jobs:
           echo "[G3-ARTIFACT-BUILD] Packaging fail-closed preview barrier..."
           node scripts/web/package-preview-artifact.mjs
       - name: CI egress control - prove the launch candidate artifact compiles the mirror origin
-        if: steps.check-scope.outputs.is_g3 == 'true' && startsWith(github.head_ref || github.ref_name, 'fix/ht-mvp-owner-uat-p0-launch-')
+        if: steps.check-scope.outputs.is_g3 == 'true' && startsWith(github.head_ref || github.ref_name, 'fix/ht-mvp-owner-uat-p0-launch-') || (steps.check-scope.outputs.is_g3 == 'true' && (github.head_ref || github.ref_name) == 'integration/ht-mvp-reunification-release-close-01')
         shell: bash
         run: bash scripts/ci/public-media-mirror.sh verify .vercel/output/static
       - name: Verify Read-Only Artifact Manifest & Strict Security Policies (DEF-G3-04 / DEF-G3-05)
