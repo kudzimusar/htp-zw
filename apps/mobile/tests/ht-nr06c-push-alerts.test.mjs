@@ -5,6 +5,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { loadTs } from "./ts-module-loader.mjs";
+import { assertIsolatedWorktreeIntegrity } from "./support/worktree-guard.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -774,9 +775,5 @@ test("HT-NR-06C-A Invariant: ReaderDiscussion.tsx git blob is untouched", () => 
 });
 
 test("HT-NR-06C-A Invariant: Primary worktree remains completely untouched", () => {
-  const primaryRepo = "/Users/shadreckmusarurwa/Project AI/htp-zw";
-  assert.ok(
-    fs.existsSync(primaryRepo),
-    "Primary repository path must exist"
-  );
+  assertIsolatedWorktreeIntegrity(repoRoot);
 });

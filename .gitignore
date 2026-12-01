@@ -6,6 +6,9 @@ healthtimes-source-package/
 source-package-private/
 private-source-package/
 *.log
+.wrangler/
 .env
 .env.*
 !.env.example
+# G5: build-generated Reader shell module (scripts/web/prepare-phase4-vercel.js)
+lib/generated/

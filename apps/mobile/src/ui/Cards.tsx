@@ -8,6 +8,7 @@ import { services } from "../services";
 import { useAsync } from "../hooks/useAsync";
 import { event } from "../growth/events";
 import { resolveAdCreativeFrame } from "../growth/ad-layout";
+import { headingProps, type SemanticHeadingLevel } from "./a11y";
 
 function formatDate(value: string | null) {
   if (!value) return "";
@@ -25,7 +26,13 @@ function useHydratedCardWidth() {
   return useHydratedCardDimensions().width;
 }
 
-export function HeroStory({ story }: { story: ArticleSummary }) {
+export function HeroStory({
+  story,
+  headingLevel = 1
+}: {
+  story: ArticleSummary;
+  headingLevel?: SemanticHeadingLevel;
+}) {
   const router=useRouter();
   const { palette }=useAppearance();
   const { width,height }=useHydratedCardDimensions();
@@ -95,6 +102,7 @@ export function HeroStory({ story }: { story: ArticleSummary }) {
           {story.accessPolicy === "premium" && <PremiumBadge />}
         </View>
         <Text
+          {...headingProps(headingLevel)}
           numberOfLines={imageHeadline ? 4 : undefined}
           style={[
             styles.heroTitle,
@@ -151,7 +159,7 @@ export function StoryCard({ story, compact = false }: { story: ArticleSummary; c
           <Text style={[styles.kicker,{color:palette.blue}]}>{story.primarySection?.name ?? "HealthTimes"}</Text>
           {story.accessPolicy === "premium" && <PremiumBadge />}
         </View>
-        <Text style={[styles.storyTitle,{color:palette.ink}]}>{story.title}</Text>
+        <Text {...headingProps(3)} style={[styles.storyTitle,{color:palette.ink}]}>{story.title}</Text>
         {!compact && !!story.excerpt && <Text style={[styles.excerpt,{color:palette.inkMuted}]}>{story.excerpt}</Text>}
         <Text style={[styles.meta,{color:palette.inkMuted}]}>{story.author?.displayName ? story.author.displayName+" · " : ""}{formatDate(story.publishedAt)}</Text>
       </View>
@@ -212,7 +220,7 @@ function TopStoryRow({ story }: { story: ArticleSummary }) {
           <Text style={[styles.topStoryKicker,{color:palette.blue}]}>{story.primarySection?.name ?? "HealthTimes"}</Text>
           {story.accessPolicy === "premium" && <PremiumBadge />}
         </View>
-        <Text numberOfLines={3} style={[styles.topStoryTitle,{color:palette.ink}]}>{story.title}</Text>
+        <Text {...headingProps(3)} numberOfLines={3} style={[styles.topStoryTitle,{color:palette.ink}]}>{story.title}</Text>
         <Text style={[styles.topStoryMeta,{color:palette.inkMuted}]}>
           {story.author?.displayName ?? "HealthTimes"} · {formatDate(story.publishedAt)}
         </Text>
@@ -363,7 +371,7 @@ export function FeaturedVideoCard({item}:{item:VideoItem}){
       </View>
       <View style={[styles.featuredVideoBody,desktop&&styles.featuredVideoBodyDesktop]}>
         <Text style={[styles.kicker,{color:palette.blue}]}>FEATURED VIDEO</Text>
-        <Text style={[styles.featuredVideoTitle,{color:palette.ink}]}>{item.title}</Text>
+        <Text {...headingProps(3)} style={[styles.featuredVideoTitle,{color:palette.ink}]}>{item.title}</Text>
         {!!item.publishedAt&&<Text style={[styles.meta,{color:palette.inkMuted}]}>{formatDate(item.publishedAt)}</Text>}
         <Text style={[styles.featuredVideoAction,{color:destination?palette.blue:palette.inkMuted}]}>{videoActionLabel(destination)}</Text>
       </View>
@@ -404,7 +412,7 @@ export function VideoCard({item}:{item:VideoItem}){
       )}
       {destination&&<View style={styles.playBadge}><Text style={styles.playText}>▶</Text></View>}
       {!!duration&&<View style={styles.duration}><Text style={styles.durationText}>{duration}</Text></View>}
-      <Text style={[styles.videoTitle,{color:palette.ink}]}>{item.title}</Text>
+      <Text {...headingProps(3)} style={[styles.videoTitle,{color:palette.ink}]}>{item.title}</Text>
       <View style={styles.videoMetaRow}>
         {!!item.publishedAt&&<Text style={[styles.meta,{color:palette.inkMuted}]}>{formatDate(item.publishedAt)}</Text>}
         <Text style={[styles.videoAction,{color:destination?palette.blue:palette.inkMuted}]}>{videoActionLabel(destination)}</Text>
@@ -425,7 +433,7 @@ export function AudioCard({ item }: { item: AudioItem }) {
         <Text style={[styles.audioTypeText,{color:palette.inkMuted}]}>AUDIO</Text>
       </View>
       <View style={styles.audioCopy}>
-        <Text style={[styles.audioTitle,{color:palette.ink}]}>{item.title}</Text>
+        <Text {...headingProps(3)} style={[styles.audioTitle,{color:palette.ink}]}>{item.title}</Text>
         {(minutes||item.publishedAt) ? (
           <Text style={[styles.meta,{color:palette.inkMuted}]}>
             {minutes ? minutes+" min" : ""}

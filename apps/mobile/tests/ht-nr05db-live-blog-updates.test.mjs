@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadTs } from "./ts-module-loader.mjs";
+import { assertIsolatedWorktreeIntegrity } from "./support/worktree-guard.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "..");
@@ -268,12 +269,8 @@ test("HT-NR-05D-B Section 55: Remote parent authority on origin/feat/ht-nr05da-l
   );
 });
 
-test("HT-NR-05D-B Section 55: Primary repository /Users/shadreckmusarurwa/Project AI/htp-zw is untouched", () => {
-  const primaryRepo = "/Users/shadreckmusarurwa/Project AI/htp-zw";
-  if (fs.existsSync(primaryRepo)) {
-    const status = execSync("git status --porcelain", { cwd: primaryRepo, encoding: "utf8" }).trim();
-    assert.strictEqual(status, "", `Primary repository must be clean, found:\n${status}`);
-  }
+test("HT-NR-05D-B Section 55: Primary repository worktree is untouched", () => {
+  assertIsolatedWorktreeIntegrity(repoRoot);
 });
 
 test("HT-NR-05D-B Section 55: Frozen blobs ca01-communications.test.mjs and ReaderDiscussion.tsx are preserved", () => {

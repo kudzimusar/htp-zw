@@ -1,0 +1,212 @@
+{
+  "kind": "g5-edge-lab",
+  "base": "http://127.0.0.1:57171",
+  "allowMediaOrigin": "https://healthtimes-media.pages.dev",
+  "checks": {
+    "zeroCspViolations": true,
+    "zeroPageErrors": true,
+    "staticRoutesRendered": true,
+    "preservedLegacyPage200WithServerMetadata": true,
+    "preservedLegacyPageRendersArticle": true,
+    "aliasRedirectsToCanonical": true,
+    "unknownPathIs404": true,
+    "bundledShellServed": true,
+    "robotsDisallowsNonCanonicalHost": true,
+    "sitemapServedAsXml": true,
+    "feedServedAsRss": true,
+    "wpUploadsRedirectToArchive": true,
+    "archiveMediaLoadedUnderRealCsp": true,
+    "noSupabaseArchiveMediaRequests": true
+  },
+  "results": [
+    {
+      "route": "/",
+      "status": 200,
+      "title": "HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/explore",
+      "status": 200,
+      "title": "Explore — HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/search",
+      "status": 200,
+      "title": "Search — HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/live",
+      "status": 200,
+      "title": "Live coverage — HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/watch",
+      "status": 200,
+      "title": "Watch — HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/listen",
+      "status": 200,
+      "title": "Listen — HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/about",
+      "status": 200,
+      "title": "About HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/premium",
+      "status": 200,
+      "title": "HealthTimes Premium",
+      "rootChildren": 1
+    },
+    {
+      "route": "/authors",
+      "status": 200,
+      "title": "Authors and journalists — HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/saved",
+      "status": 200,
+      "title": "Saved stories — HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/my",
+      "status": 200,
+      "title": "My HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/account-access",
+      "status": 200,
+      "title": "Sign in — HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/article/fixture-001",
+      "status": 200,
+      "title": "",
+      "rootChildren": 1
+    },
+    {
+      "route": "/article/source-africa-cdc-ebola-contact-tracing-community-deaths-drc",
+      "status": 200,
+      "title": "Africa CDC Warns Ebola Response Is Missing Most Expected Contacts as Community Deaths Rise — HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/privacy",
+      "status": 200,
+      "title": "Privacy Policy — HealthTimes",
+      "rootChildren": 1
+    },
+    {
+      "route": "/studio",
+      "status": 200,
+      "title": "Newsroom Studio — HealthTimes",
+      "rootChildren": 1
+    }
+  ],
+  "preserved": {
+    "requested": "/cholera-response-update/",
+    "finalPath": "/cholera-response-update/",
+    "redirectChain": [],
+    "status": 200,
+    "serverOgTitle": "Cholera response update — HealthTimes",
+    "shellSource": "bundled",
+    "bodyText": "HealthTimes\nEDITION\nGlobal\nHome\nExplore\nLive\nWatch\nMy HealthTimes\nSearch\nAlerts\nPremium\n←\nAa\n☆\n↗\n↓ Offline\nHEALTH\nCholera response update\nMinistry confirms new treatment centres in Harare.\nBy HealthTimes Reporter\nPublished Oct 30, 2026, 5:00 PM\nG5 lab public body paragraph.\nDiscussion\nDiscussion isn't available for this article yet.\nOriginal publication\nView article on HealthTimes.co.zw →\nRelated coverage",
+    "canonical": [
+      "https://healthtimes.co.zw/cholera-response-update/"
+    ],
+    "capabilityBlockAtDomReady": "/cholera-response-update/",
+    "capabilityBlockAfterHydration": "/cholera-response-update/"
+  },
+  "alias": {
+    "requested": "/2026/10/30/cholera-response-update/",
+    "finalPath": "/cholera-response-update/",
+    "redirectChain": [
+      "/2026/10/30/cholera-response-update/"
+    ],
+    "status": 200,
+    "serverOgTitle": "Cholera response update — HealthTimes",
+    "shellSource": "bundled",
+    "bodyText": "HealthTimes\nEDITION\nGlobal\nHome\nExplore\nLive\nWatch\nMy HealthTimes\nSearch\nAlerts\nPremium\n←\nAa\n☆\n↗\n↓ Offline\nHEALTH\nCholera response update\nMinistry confirms new treatment centres in Harare.\nBy HealthTimes Reporter\nPublished Oct 30, 2026, 5:00 PM\nG5 lab public body paragraph.\nDiscussion\nDiscussion isn't available for this article yet.\nOriginal publication\nView article on HealthTimes.co.zw →\nRelated coverage",
+    "canonical": [
+      "https://healthtimes.co.zw/cholera-response-update/"
+    ],
+    "capabilityBlockAtDomReady": "/cholera-response-update/",
+    "capabilityBlockAfterHydration": "/cholera-response-update/"
+  },
+  "missing": {
+    "requested": "/no-such-story/",
+    "finalPath": "/no-such-story/",
+    "redirectChain": [],
+    "status": 404,
+    "serverOgTitle": null,
+    "shellSource": "bundled",
+    "bodyText": "HealthTimes\nEDITION\nGlobal\nHome\nExplore\nLive\nWatch\nMy HealthTimes\nSearch\nAlerts\nPremium\nPage not found\nThis page is not available\nNo authoritative HealthTimes destination is known for this address.\nReturn to HealthTimes",
+    "canonical": [],
+    "capabilityBlockAtDomReady": null,
+    "capabilityBlockAfterHydration": null
+  },
+  "violations": [],
+  "pageErrors": [],
+  "blockedExternalOrigins": [],
+  "rpcCalls": [
+    {
+      "name": "ag05_resolve_public_path",
+      "path": "/cholera-response-update/"
+    },
+    {
+      "name": "ag05_public_story_document",
+      "path": "/cholera-response-update/"
+    },
+    {
+      "name": "ag05_resolve_public_path",
+      "path": "/2026/10/30/cholera-response-update/"
+    },
+    {
+      "name": "ag05_resolve_public_path",
+      "path": "/cholera-response-update/"
+    },
+    {
+      "name": "ag05_public_story_document",
+      "path": "/cholera-response-update/"
+    },
+    {
+      "name": "ag05_resolve_public_path",
+      "path": "/no-such-story/"
+    },
+    {
+      "name": "ag05_resolve_public_path",
+      "path": "/no-such-story/"
+    },
+    {
+      "name": "ag05_public_sitemap_xml"
+    },
+    {
+      "name": "ag05_public_feed_rows"
+    }
+  ],
+  "media": {
+    "loaded": 17,
+    "failed": [],
+    "supabaseRequests": [],
+    "samples": [
+      "/wordpress/2026/01/enhanced_1200x665.jpg 200",
+      "/wordpress/2026/09/enerst-chikwati-ahf-zimbabwe-country-director.jpeg 200",
+      "/wordpress/2026/09/dr-neddy-makonza-zimbabwe-fourth-female-orthopaedic-surgeon.png 200",
+      "/wordpress/2026/09/Chief-Nyamaropa.jpeg 200",
+      "/wordpress/2026/09/aids-2026-protest-hiv-indigenous-people-fiji-creative-commons-https-creativecommons-org-licenses-by-s 200"
+    ]
+  }
+}

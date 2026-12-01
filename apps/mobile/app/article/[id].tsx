@@ -17,6 +17,10 @@ import { premiumPreviewConsumerState } from "../../src/growth/premium-consumer";
 import { SOURCE_PARITY_STATIC_ARTICLE_IDS } from "../../src/source-parity/snapshot";
 import { parseArticleContent, type ArticleContentBlock, type ArticleInline } from "../../src/reader/article-content";
 import { ReaderDiscussionPanel } from "../../src/ui/ReaderDiscussion";
+import { READER_LAUNCH_CAPABILITIES } from "../../src/launch/reader-capabilities";
+import { ArticleSeoHead } from "../../src/seo/RouteSeoHead";
+import { headingProps } from "../../src/ui/a11y";
+import { effectiveCommerceStatus, launchCommerceEnabled, mayOpenCheckoutUrl } from "../../src/growth/purchase-policy";
 
 // Security invariant retained for frozen Reader contracts; this text is never rendered to readers.
 const PREMIUM_OFFLINE_SECURITY_INVARIANT = "Premium body is not available for offline storage without entitlement";
@@ -101,7 +105,9 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
     ? decodeURIComponent(window.location.pathname.replace(/^\/article\/?/, "").split("/")[0] || "")
     : "";
   const resolvedId = (params.id && params.id !== "fallback" ? params.id : idFromPath) || "";
-  const id = resolvedId;
+  // Preserved WordPress addresses (/slug/) carry no /article/<id> segment; the
+  // public-web fallback supplies the story itself, so use its stable id.
+  const id = resolvedId || initialStory?.id || "";
   const router=useRouter();
   const { palette }=useAppearance();
   const { width:rawWidth }=useWindowDimensions();
@@ -127,7 +133,10 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
   const article=useAsync(()=>!id ? Promise.resolve(null) : initialStory ? Promise.resolve(initialStory) : services.articles.getById(String(id)),[id,initialStory?.id]);
   const related=useAsync(()=>!id ? Promise.resolve([]) : initialStory ? Promise.resolve([]) : services.articles.getRelated(String(id)),[id,initialStory?.id]);
   const entitlement=useAsync(()=>services.premium.hasEntitlement(),[]);
-  const commerce=useAsync(()=>services.premiumCommerce.getAuthority(),[]);
+  // Only Premium articles show checkout state. Behind Deployment Protection this
+  // credential-less request is a 401 console error on every article view.
+  // With launch commerce off it is never made at all (G5).
+  const commerce=useAsync(()=>!launchCommerceEnabled() ? Promise.resolve(null) : article.data?.accessPolicy==="premium" ? services.premiumCommerce.getAuthority() : Promise.resolve(null),[article.data?.id,article.data?.accessPolicy]);
   const readPosition=useAsync(()=>!id ? Promise.resolve(0) : services.reader.getReadPosition(String(id)),[id]);
   const entitledArticle=useAsync(async()=>{
     const current=article.data;
@@ -274,7 +283,7 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
       previewConfig.source==="owner-policy" &&
       previewConfig.paragraphCount===1 &&
       previewConfig.seconds===20,
-    commerceStatus:commerce.loading ? "loading" : (commerce.data?.status ?? "unavailable"),
+    commerceStatus:commerce.loading ? "loading" : effectiveCommerceStatus(commerce.data?.status ?? "unavailable"),
     promptRequested:premiumPromptRequested
   });
 
@@ -413,7 +422,7 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
         productPlanId:commerce.data?.productPlanId ?? null
       });
       const checkoutUrl=result.checkoutUrl?.trim() ?? "";
-      if(result.status==="redirect-required" && /^https:\/\//i.test(checkoutUrl)){
+      if(result.status==="redirect-required" && /^https:\/\//i.test(checkoutUrl) && mayOpenCheckoutUrl({platform:Platform.OS,commerceEnabled:launchCommerceEnabled(),url:checkoutUrl})){
         setPremiumPromptVisible(false);
         await Linking.openURL(checkoutUrl);
         return;
@@ -432,12 +441,13 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
       initialScrollProgress={readPosition.data ?? 0}
       onScrollProgress={persistProgress}
     >
+      <ArticleSeoHead story={story} />
       <ArticleToolbar
         textScale={textScale}
         onBack={()=>router.back()}
         onTextScale={()=>setTextScale(textScale>=1.25?0.9:textScale+0.1)}
         onSave={()=>{void save();}}
-        onListen={()=>router.push("/listen" as never)}
+        onListen={READER_LAUNCH_CAPABILITIES.audioPlayback ? ()=>router.push("/listen" as never) : undefined}
         onShare={()=>{void share();}}
         onOffline={()=>{void download();}}
       />
@@ -460,14 +470,16 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
           <Text style={[styles.kicker,{color:palette.blue}]}>{story.primarySection?.name ?? "HealthTimes"}</Text>
           {story.accessPolicy==="premium" && <PremiumBadge />}
         </View>
-        <Text style={[styles.title,{color:palette.ink},tablet && styles.titleTablet,desktop && styles.titleDesktop]}>{story.title}</Text>
+        <Text {...headingProps(1)} style={[styles.title,{color:palette.ink},tablet && styles.titleTablet,desktop && styles.titleDesktop]}>{story.title}</Text>
         {!!displayStandfirst && <Text style={[styles.standfirst,{color:palette.inkMuted},desktop && styles.standfirstDesktop]}>{displayStandfirst}</Text>}
         <View style={[styles.publicationMeta,{borderTopColor:palette.border,borderBottomColor:palette.border}]}>
           <View style={styles.bylineRow}>
-            {story.author ? (
+            {story.author && story.author.slug.trim() ? (
               <Pressable accessibilityRole="link" onPress={()=>router.push(("/author/"+story.author!.slug) as never)}>
                 <Text style={[styles.byline,{color:palette.blue}]}>By {story.author.displayName}</Text>
               </Pressable>
+            ) : story.author ? (
+              <Text style={[styles.byline,{color:palette.inkMuted}]}>By {story.author.displayName}</Text>
             ) : (
               <Text style={[styles.byline,{color:palette.inkMuted}]}>HealthTimes</Text>
             )}
@@ -485,7 +497,7 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
         </View>
       </View>
 
-      <View style={styles.body}>
+      <View testID="article-body" style={styles.body}>
         {publicStory.accessPolicy==="premium" && entitlement.loading ? (
           <View style={[styles.memberState,{borderColor:palette.border}]}>
             <Text style={[styles.memberStateTitle,{color:palette.ink}]}>Checking member access…</Text>
@@ -551,7 +563,20 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
                 </View>
               ))
             ) : (
-              <Text style={[styles.paragraph,{fontSize:type.body*textScale,lineHeight:29*textScale,color:palette.ink}]}>{story.excerpt ?? ""}</Text>
+              <View style={[styles.memberState,{borderColor:palette.border}]}>
+                {!!story.excerpt && (
+                  <Text style={[styles.paragraph,{fontSize:type.body*textScale,lineHeight:29*textScale,color:palette.ink}]}>{story.excerpt}</Text>
+                )}
+                <Text style={[styles.memberStateTitle,{color:palette.ink}]}>Full public article delivery is not yet verified</Text>
+                <Text style={[styles.memberStateText,{color:palette.inkMuted}]}>
+                  The headline and publication date come from the public publishing source. The complete body has not been certified for this Reader build.
+                </Text>
+                {!!story.canonicalUrl && (
+                  <Pressable accessibilityRole="link" accessibilityLabel="Read the original HealthTimes article" onPress={()=>{void Linking.openURL(story.canonicalUrl!);}}>
+                    <Text style={[styles.sourceButtonText,{color:palette.blue}]}>Continue reading at HealthTimes.co.zw →</Text>
+                  </Pressable>
+                )}
+              </View>
             )}
           </>
         )}

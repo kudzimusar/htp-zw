@@ -11,11 +11,14 @@ import {
   View
 } from "react-native";
 import { usePathname, useRouter } from "expo-router";
+import { RouteSeoHead } from "../seo/RouteSeoHead";
+import { ClientErrorReporting } from "../monitoring/ClientErrorReporting";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { breakpoints, colors, layout, radius, spacing } from "../theme/tokens";
 import { services } from "../services";
 import { useAsync } from "../hooks/useAsync";
 import { HealthTimesBrand } from "./Brand";
+import { headingProps } from "./a11y";
 import {
   StudioPreferencesProvider,
   useStudioPreferences,
@@ -224,6 +227,8 @@ export function StudioShell(props: PropsWithChildren<{
 }>) {
   return (
     <StudioPreferencesProvider>
+      <RouteSeoHead />
+      <ClientErrorReporting />
       <StudioShellInner {...props} />
     </StudioPreferencesProvider>
   );
@@ -246,6 +251,8 @@ function StudioShellInner({
   const pathname = usePathname();
   const desktop=width>=breakpoints.tablet;
   const tablet = width >= 640 && width < breakpoints.tablet;
+  const compactHeader = width < 1024;
+  const narrowMobile = width < 480;
 
   // Preferences & Layout State
   const {
@@ -269,17 +276,17 @@ function StudioShellInner({
   const [collapsedHoverDomain, setCollapsedHoverDomain] = useState<StudioDomainDef | null>(null);
 
   const authorization = useAsync(() => services.authorization.getSnapshot(), []);
-  const inbox = useAsync(() => services.newsroomCommunication.listInbox("all", 20).catch(() => null), []);
+  const inbox = useAsync(() => authorization.data?.status==="authorized" ? services.newsroomCommunication.listInbox("all", 20).catch(() => null) : Promise.resolve(null), [authorization.data?.status]);
   const unreadCount = inbox.data?.summary?.unreadTotal ?? 0;
   const notificationItems = inbox.data?.items ?? [];
   const active = (path: string) => (path === "/studio" ? pathname === "/studio" : pathname === path);
   const status = authorizationLabel(authorization.data?.status);
   const snapshot = authorization.data;
 
-  const roleName = snapshot?.role ?? (snapshot?.status === "authorized" ? "Publisher / Owner" : "Guest / Reader");
-  const displayName = snapshot?.displayName ?? snapshot?.email ?? "Kudzanai Musarurwa";
-  const email = snapshot?.email ?? "kudzimusar@gmail.com";
-  const deskName = snapshot?.desk ?? "Executive Desk";
+  const roleName = snapshot?.role ?? "No staff authority";
+  const displayName = snapshot?.displayName ?? snapshot?.email ?? (snapshot?.status === "authorized" ? "Newsroom staff" : "Sign in required");
+  const email = snapshot?.email ?? (snapshot?.status === "authorized" ? "Email unavailable" : "Not signed in");
+  const deskName = snapshot?.desk ?? (snapshot?.status === "authorized" ? "Desk unassigned" : "No staff desk");
   const initials = displayName
     .split(" ")
     .map((s) => s[0])
@@ -336,7 +343,7 @@ function StudioShellInner({
   const isCommercial = roleName.toLowerCase().includes("commercial") || roleName.toLowerCase().includes("owner");
 
   const quickCreateOptions = [
-    { label: "New Story Draft", path: "/studio/create-edit", allowed: true, icon: "✎" },
+    { label: "New Story Draft", path: "/studio/create-edit", allowed: snapshot?.status === "authorized" && hasServerCapability(snapshot, "story.create"), icon: "✎" },
     { label: "New Assignment", path: "/studio/planning", allowed: isOwnerOrEditor, icon: "📋" },
     { label: "Start Live Coverage", path: "/studio/live-desk", allowed: isOwnerOrEditor, icon: "🔴" },
     { label: "New Ad Campaign", path: "/studio/advertising", allowed: isCommercial, icon: "📢" },
@@ -374,8 +381,8 @@ function StudioShellInner({
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       {/* 1. GLOBAL TOP UTILITY BAR (UX-CONV-01D) */}
-      <View style={styles.topUtilityBar}>
-        <View style={styles.topBarLeft}>
+      <View style={[styles.topUtilityBar, compactHeader && styles.topUtilityBarMobile]}>
+        <View style={[styles.topBarLeft, compactHeader && styles.topBarLeftMobile]}>
           {/* Hamburger button for navigation sidebar / drawer */}
           <Pressable
             style={styles.menuIconBtn}
@@ -397,39 +404,46 @@ function StudioShellInner({
             style={styles.topBrandPressable}
             onPress={() => router.push("/studio" as never)}
             accessibilityRole="button"
+            accessibilityLabel="HealthTimes Studio home"
           >
             <HealthTimesBrand inverse compact studio />
           </Pressable>
 
           {/* Staging / Production Environment Indicator (UX-CONV-01Q) */}
-          <View style={styles.envIndicatorBadge}>
-            <Text style={styles.envIndicatorText}>STAGING</Text>
-          </View>
+          {!narrowMobile && (
+            <View style={styles.envIndicatorBadge}>
+              <Text style={styles.envIndicatorText}>STAGING</Text>
+            </View>
+          )}
         </View>
 
         {/* Global Search / Command Bar Launcher (UX-CONV-01H & UX-CONV-01I) */}
         <Pressable
-          style={styles.searchBarTrigger}
+          style={[styles.searchBarTrigger, compactHeader && styles.searchBarTriggerMobile]}
           onPress={() => setCommandPaletteOpen(true)}
           accessibilityRole="button"
           accessibilityLabel="Search or trigger command palette"
         >
           <Text style={styles.searchIcon}>🔍</Text>
-          <Text style={styles.searchPlaceholder}>Search stories, staff, invoices... (⌘K)</Text>
-          <View style={styles.kbdKey}>
-            <Text style={styles.kbdText}>⌘K</Text>
-          </View>
+          {!compactHeader && (
+            <>
+              <Text style={styles.searchPlaceholder}>Search stories, staff, invoices... (⌘K)</Text>
+              <View style={styles.kbdKey}>
+                <Text style={styles.kbdText}>⌘K</Text>
+              </View>
+            </>
+          )}
         </Pressable>
 
-        <View style={styles.topBarRight}>
+        <View style={[styles.topBarRight, compactHeader && styles.topBarRightMobile]}>
           {/* Quick Create (+ Create) Menu (UX-CONV-01J) */}
           <Pressable
-            style={styles.quickCreateBtn}
+            style={[styles.quickCreateBtn, narrowMobile && styles.quickCreateBtnMobile]}
             onPress={() => setQuickCreateOpen(true)}
             accessibilityRole="button"
             accessibilityLabel="Create new record"
           >
-            <Text style={styles.quickCreateText}>+ Create</Text>
+            <Text style={styles.quickCreateText}>{narrowMobile ? "+" : "+ Create"}</Text>
           </Pressable>
 
           {/* Operational Notification Bell Inbox (UX-CONV-01K) */}
@@ -448,7 +462,7 @@ function StudioShellInner({
           </Pressable>
 
           {/* Table Density Toggle (UX-CONV-01O) */}
-          {desktop && (
+          {!compactHeader && (
             <Pressable
               style={styles.densityToggleBtn}
               onPress={toggleTableDensity}
@@ -471,7 +485,7 @@ function StudioShellInner({
             <View style={styles.userAvatar}>
               <Text style={styles.userAvatarText}>{initials}</Text>
             </View>
-            {desktop && (
+            {!compactHeader && (
               <View style={styles.userMeta}>
                 <Text style={styles.userNameText} numberOfLines={1}>
                   {displayName}
@@ -657,6 +671,8 @@ function StudioShellInner({
                               !itemAllowed && styles.navItemLocked
                             ]}
                             onPress={() => router.push(item.path as never)}
+                            accessibilityRole="button"
+                            accessibilityLabel={item.label}
                             accessibilityState={{ selected: isCurrent }}
                           >
                             <Text
@@ -713,7 +729,11 @@ function StudioShellInner({
                   <View key={crumb.label + idx} style={styles.breadcrumbSegment}>
                     {idx > 0 && <Text style={styles.breadcrumbSep}>/</Text>}
                     {crumb.path && !isLast ? (
-                      <Pressable onPress={() => router.push(crumb.path as never)}>
+                      <Pressable
+                        onPress={() => router.push(crumb.path as never)}
+                        accessibilityRole="link"
+                        accessibilityLabel={crumb.label}
+                      >
                         <Text style={styles.breadcrumbLink}>{crumb.label}</Text>
                       </Pressable>
                     ) : (
@@ -733,7 +753,7 @@ function StudioShellInner({
           {/* Workspace Body */}
           <View style={styles.content}>
             <View style={styles.pageHeaderBox}>
-              <Text style={styles.title}>{title}</Text>
+              <Text {...headingProps(1)} style={styles.title}>{title}</Text>
               <Text style={styles.subtitle}>
                 {subtitle ??
                   "Operational workspace. Production metrics, permissions, and publishing authority appear only from certified services."}
@@ -751,11 +771,17 @@ function StudioShellInner({
           <Pressable
             style={styles.drawerBackdropPress}
             onPress={() => setMobileDrawerOpen(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss navigation drawer"
           />
           <View style={styles.drawerSheet}>
             <View style={styles.drawerHeader}>
               <HealthTimesBrand inverse compact studio />
-              <Pressable onPress={() => setMobileDrawerOpen(false)}>
+              <Pressable
+                onPress={() => setMobileDrawerOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close navigation drawer"
+              >
                 <Text style={styles.drawerCloseText}>✕</Text>
               </Pressable>
             </View>
@@ -952,7 +978,7 @@ export function StudioAuthorityGate({ children }: PropsWithChildren) {
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY</Text>
-        <Text style={styles.accessGateTitle}>Checking Newsroom session…</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>Checking Newsroom session…</Text>
       </View>
     );
   }
@@ -962,7 +988,7 @@ export function StudioAuthorityGate({ children }: PropsWithChildren) {
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY REQUIRED</Text>
-        <Text style={styles.accessGateTitle}>This Studio communication module is locked.</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>This Studio communication module is locked.</Text>
         <Text style={styles.accessGateText}>
           {snapshot?.reason ?? authorization.error?.message ?? "No server-authorized Newsroom session is available."}
         </Text>
@@ -985,7 +1011,7 @@ export function StudioAccessGate({
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY</Text>
-        <Text style={styles.accessGateTitle}>Checking capability…</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>Checking capability…</Text>
       </View>
     );
   }
@@ -996,7 +1022,7 @@ export function StudioAccessGate({
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY REQUIRED</Text>
-        <Text style={styles.accessGateTitle}>This Studio module is locked.</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>This Studio module is locked.</Text>
         <View style={styles.capabilityRow}>
           <Text style={styles.capabilityLabel}>Required capability</Text>
           <Text style={styles.capabilityValue}>{capability}</Text>
@@ -1025,7 +1051,7 @@ export function StudioAnyCapabilityGate({
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY</Text>
-        <Text style={styles.accessGateTitle}>Checking capability…</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>Checking capability…</Text>
       </View>
     );
   }
@@ -1036,7 +1062,7 @@ export function StudioAnyCapabilityGate({
     return (
       <View style={styles.accessGate}>
         <Text style={styles.accessGateEyebrow}>SERVER AUTHORITY REQUIRED</Text>
-        <Text style={styles.accessGateTitle}>This Studio module is locked.</Text>
+        <Text {...headingProps(2)} style={styles.accessGateTitle}>This Studio module is locked.</Text>
         <View style={styles.capabilityRow}>
           <Text style={styles.capabilityLabel}>Required capability (any of)</Text>
           {capabilities.map((cap) => (
@@ -1087,7 +1113,12 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     zIndex: 100
   },
+  topUtilityBarMobile: {
+    paddingHorizontal: spacing.sm,
+    gap: spacing.xs
+  },
   topBarLeft: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  topBarLeftMobile: { gap: spacing.xs },
   menuIconBtn: { padding: 6 },
   menuIconText: { fontSize: 20, color: "#FFFFFF" },
   topBrandPressable: { flexDirection: "row", alignItems: "center" },
@@ -1104,6 +1135,7 @@ const styles = StyleSheet.create({
     flex: 1,
     maxWidth: 420,
     height: 36,
+    overflow: "hidden",
     backgroundColor: "#162837",
     borderWidth: 1,
     borderColor: "#243E54",
@@ -1112,6 +1144,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: spacing.md,
     gap: spacing.sm
+  },
+  searchBarTriggerMobile: {
+    flex: 0,
+    maxWidth: undefined,
+    minWidth: 34,
+    paddingHorizontal: 8,
+    justifyContent: "center"
   },
   searchIcon: { fontSize: 13 },
   searchPlaceholder: { fontSize: 12, color: "#8FA2B5", flex: 1 },
@@ -1123,11 +1162,18 @@ const styles = StyleSheet.create({
   },
   kbdText: { fontSize: 10, fontWeight: "700", color: "#A7BDCE" },
   topBarRight: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  topBarRightMobile: { gap: spacing.xs },
   quickCreateBtn: {
     backgroundColor: colors.blue,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.sm
+  },
+  quickCreateBtnMobile: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    minWidth: 32,
+    alignItems: "center"
   },
   quickCreateText: { fontSize: 12, fontWeight: "800", color: "#FFFFFF" },
   notificationBellBtn: { position: "relative", padding: 6 },

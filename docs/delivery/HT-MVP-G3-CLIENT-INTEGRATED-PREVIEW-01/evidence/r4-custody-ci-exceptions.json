@@ -1,0 +1,135 @@
+{
+  "unitId": "HT-MVP-G3-CLIENT-INTEGRATED-PREVIEW-01-R4",
+  "programme": "HT-MVP-PUBLIC-LAUNCH-01",
+  "approvedBaselineProgress": "NOT_BASELINED",
+  "generatedAt": "2026-11-29T09:56:00Z",
+  "outcome": "READY_FOR_OWNER_SOURCE_PUBLICATION_AUTHORIZATION",
+  "liveG3EditorialWorkflowStatus": "BLOCKED",
+  "controllingIssues": {
+    "programme": 147,
+    "g2Dependency": 152,
+    "g2R13CommentId": 6717512314,
+    "g3Workstream": 154,
+    "paynowSecurity": 150,
+    "paynowFinance": 151
+  },
+  "gitCustody": {
+    "mainSha": "6994aa18d37e2189dbc1d3f8efc76a638ee0971c",
+    "mergeBase159And160Sha": "4fa9768a7f9ac85fd6d4fa2097af78cf93681b80",
+    "priorBoundedAcceptedSourceSha": "4dae91fafc059f46b4fb8692ca7ad97654ba31af",
+    "remotePr159Branch": "fix/ht-mvp-owner-uat-p0-launch-rc1",
+    "remotePr159HeadSha": "955e62ee5eeb8b672cfd9fc6bf0b2077b25e3ea4",
+    "remoteDriftDetected": false,
+    "remotePr160HeadSha": "684734057b0dd3a04d69e85fc2d0ae7534dfc2f2",
+    "remotePr161HeadSha": "5541e957372cc8255224d34d080b1ebd31cd6f9",
+    "primaryCheckoutPath": "/Users/shadreckmusarurwa/Project AI/htp-zw",
+    "primaryCheckoutSha": "2a1f8ad7c0d1f24a6a1401c0819f6e3205a15264",
+    "r2ApplicationSha": "94ef3704324b86c730d9fbb3a55910f393d01630",
+    "r2DocsSha": "e63858118407b2c429e74e07eeb3176cdf151370",
+    "r3ApplicationSha": "afcd65d4f10a67e9b2787c31624be152e6b0ac66",
+    "r3DocsSha": "515b9121b79bdee884b005e20bedd7d41d33e068",
+    "r4Branch": "local/ht-mvp-g3-client-integrated-preview-01-r4",
+    "r4FastForwardFromRemotePr159": true,
+    "lockfilesModifiedSince955e62ee": false,
+    "codeFilesModified955e62eeToAfcd65d4": 27,
+    "runtimeCodeModifiedAfterAfcd65d4": 0,
+    "remotePushExecuted": false
+  },
+  "historicalCiCensusOn955e62ee": {
+    "certifiesR3OrR4": false,
+    "totalRepositoryWorkflows": 30,
+    "triggeredOn955e62ee": 22,
+    "nonTriggeredFilterExcluded": 8,
+    "success": 7,
+    "failure": 14,
+    "skipped": 1,
+    "failureBreakdown": {
+      "pureStagingHttp402": 11,
+      "partialBinaryOrDevicePassWithStaging402": 2,
+      "mixedWeb402AndAndroidTopStoriesAssertion": 1
+    },
+    "unresolvedAndroidAssertion": {
+      "workflowRunId": 44832714285,
+      "jobId": 136621389704,
+      "assertion": "Assert that \"Top Stories\" is visible",
+      "mustReverifyPostAuth06": true
+    }
+  },
+  "exceptionsReconciliation": {
+    "E1_migrationGovernor": {
+      "suite": "tests/migration/*.test.mjs",
+      "pass": 32,
+      "fail": 5,
+      "total": 37,
+      "governorUnitPassSuites": [
+        "tests/migration/migration-governor-catalog-integrity.test.mjs",
+        "tests/migration/migration-governor-process-safety.test.mjs",
+        "tests/migration/paynow-edge-callback.test.mjs",
+        "tests/migration/paynow-usd01-premium-contract.test.mjs"
+      ],
+      "frozenManifestUnitId": "HT-MVP-REL-COM-01-R3",
+      "frozenManifestPlanCount": 110,
+      "frozenManifestTotalCount": 112,
+      "topLevelSqlFilesOnDisk": 114,
+      "heldCandidateFilesInSubdir": 4,
+      "unclassifiedFiles": [
+        {
+          "file": "supabase/migrations/20261102080000_ht_mvp_paynow_usd01_ambiguous_initiation_safety.sql",
+          "sha256": "2e4d28b7178d7846b0e513ee6761850f7a3e785958273b479404bd31aec45f4d",
+          "stagingLedgerAlias": "20261101235919",
+          "approvalStatus": "UNAPPROVED_PENDING_PAYNOW_SECURITY_150_AND_FINANCE_151"
+        },
+        {
+          "file": "supabase/migrations/20261107130000_ht_mvp_g2_rbac_session_boundary_hardening.sql",
+          "sha256": "9f127811265632be4cd61eafcb9114810fc4c3858c99b029e8cb46f365f27daf",
+          "stagingLedgerAlias": null,
+          "approvalStatus": "PR153_SECURITY_APPROVED_PENDING_G2_RECOVERY_PROOF_AND_DDL_AUTH"
+        }
+      ],
+      "disposition": "EXPECTED_FAIL_CLOSED_SECURITY_REJECTION",
+      "weakenedGovernorOrAllowlist": false
+    },
+    "E2_icr05cCustodyVerifier": {
+      "suite": "tests/harness/icr05c-custody-verifier.test.mjs",
+      "pass": 6,
+      "fail": 1,
+      "total": 7,
+      "failingLine": 87,
+      "intendedGate": "HT-MVP-UIAT-01-R3-ICR06-R4-LR01",
+      "expectedBaselineSha": "fe5669278768c2a5cab44670425fcf05a7a7d1a7",
+      "commitsAheadOfBaseline": 178,
+      "disposition": "OUT_OF_GATE_HISTORICAL_CUSTODY_CONTRACT_PRESERVED_UNMODIFIED"
+    },
+    "E3_icr05aFaultInjection": {
+      "suite": "tests/harness/icr05a-fault-injection.test.mjs",
+      "gatedLine": 174,
+      "deterministicContainmentPass": 46,
+      "liveRunInPrCi": false,
+      "disposition": "BLOCKED_G2_AUTHENTICATED_UAT"
+    }
+  },
+  "pr159AndPr160Compatibility": {
+    "commonBaseSha": "4fa9768a7f9ac85fd6d4fa2097af78cf93681b80",
+    "pr160AdditiveFiles": 17,
+    "overlappingFiles": 0,
+    "mergeTreeAt515b9121": "067a202166fdb19efa5309fda36530eda069bcc8",
+    "mergeTreeConflicts": 0,
+    "semanticWatchpoint": "PR160 patches/B1-in-app-account-deletion.patch targets apps/mobile/src/domain/models.ts (line ~290) and apps/mobile/src/services/staging.ts near R2 connectivity types (line ~310); re-verify cleanly after coordinated rebase when D-05/H-3 unlock.",
+    "pr160TouchedOrRebased": false
+  },
+  "sealedArtifactPreR4Commit": {
+    "gitSha": "515b9121b79bdee884b005e20bedd7d41d33e068",
+    "fileCount": 199,
+    "aggregateDigest": "d108209cef0e734197b4b02b3dab460dc75f010f2a6c18d8f21f4b5a8293ce84",
+    "previewBarrierSha256": "1ec72bf8c9567d1ba168558f6e24b24471c2be73d46378b9830f0e536bdb1418",
+    "remoteDeployed": false
+  },
+  "independentReview": {
+    "reviewer": "@11-eleven-skm",
+    "latestHistoricalPr159ReviewId": "PRR_kwDOUS6D3c8AAAABZOwwCA",
+    "latestHistoricalReviewedSha": "4dae91fafc059f46b4fb8692ca7ad97654ba31af",
+    "certifiesR2R3OrR4": false,
+    "r4ReviewSubmitted": false,
+    "reason": "HELD_PENDING_AUTH-06_SOURCE_PUSH"
+  }
+}

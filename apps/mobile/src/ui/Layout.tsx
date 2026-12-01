@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PropsWithChildren, ReactNode } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { usePathname, useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { SymbolView } from "expo-symbols";
@@ -10,6 +10,11 @@ import { useAppearance } from "../theme/AppearanceProvider";
 import { services } from "../services";
 import { useAsync } from "../hooks/useAsync";
 import { HealthTimesBrand } from "./Brand";
+import { POLICY_DRAFTS, type PolicyDraft } from "../legal/policy-drafts";
+import { RouteSeoHead } from "../seo/RouteSeoHead";
+import { ClientErrorReporting } from "../monitoring/ClientErrorReporting";
+import { headingProps, type SemanticHeadingLevel } from "./a11y";
+import { buildSignupRequest, NEWSLETTER_CONSENT_LABEL, newsletterSignupAvailable, signupResultMessage } from "../growth/newsletter-signup";
 
 // The static Expo web export renders without a request-specific viewport.
 // Header DOM (phone search vs desktop links) must match on the server and the
@@ -61,7 +66,7 @@ export function Page({
       <ContentWidth bottomInset={mobileTabsVisible ? 96 : 64}>
         {!!title && (
           <View style={styles.screenHeading}>
-            <Text style={[styles.screenTitle, { color: palette.ink }]}>{title}</Text>
+            <Text {...headingProps(1)} style={[styles.screenTitle, { color: palette.ink }]}>{title}</Text>
           </View>
         )}
         {children}
@@ -71,6 +76,8 @@ export function Page({
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: palette.paper }]} edges={["top", "left", "right"]}>
+      <RouteSeoHead />
+      <ClientErrorReporting />
       {scroll ? (
         <ScrollView
           ref={scrollRef}
@@ -195,7 +202,10 @@ export function AppHeader() {
   ) : null;
 
   return (
-    <View style={[styles.header, { borderBottomColor: palette.border, backgroundColor: palette.paper }]}>
+    <View
+      role={Platform.OS === "web" ? "banner" : undefined}
+      style={[styles.header, { borderBottomColor: palette.border, backgroundColor: palette.paper }]}
+    >
       <View style={[styles.headerInner, phone && styles.phoneHeaderInner, { maxWidth: layout.contentMax, paddingHorizontal: horizontal }]}>
         <Pressable onPress={() => go("/")} style={styles.brandButton} accessibilityRole="button" accessibilityLabel="HealthTimes Home">
           <HealthTimesBrand compact={phone} palette={palette} />
@@ -214,7 +224,11 @@ export function AppHeader() {
         )}
 
         {desktop && (
-          <View style={styles.desktopNav}>
+          <View
+            role={Platform.OS === "web" ? "navigation" : undefined}
+            accessibilityLabel="Primary navigation"
+            style={styles.desktopNav}
+          >
             {nav.map(([label, path]) => (
               <Pressable
                 key={path}
@@ -240,19 +254,21 @@ export function SectionHeader({
   title,
   action,
   onAction,
-  eyebrow
+  eyebrow,
+  headingLevel = 2
 }: {
   title: string;
   action?: string;
   onAction?: () => void;
   eyebrow?: string;
+  headingLevel?: SemanticHeadingLevel;
 }) {
   const { palette } = useAppearance();
   return (
     <View style={styles.sectionHeader}>
       <View style={styles.sectionHeadingCopy}>
         {!!eyebrow && <Text style={[styles.sectionEyebrow, { color: palette.blue }]}>{eyebrow}</Text>}
-        <Text style={[styles.sectionTitle, { color: palette.ink }]}>{title}</Text>
+        <Text {...headingProps(headingLevel)} style={[styles.sectionTitle, { color: palette.ink }]}>{title}</Text>
       </View>
       {!!action && (
         <Pressable accessibilityRole="button" accessibilityLabel={action} onPress={onAction} style={styles.sectionAction}>
@@ -304,11 +320,21 @@ export function Chip({
   );
 }
 
-export function EmptyState({ title, message, action }: { title: string; message: string; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  message,
+  action,
+  headingLevel = 2
+}: {
+  title: string;
+  message: string;
+  action?: ReactNode;
+  headingLevel?: SemanticHeadingLevel;
+}) {
   const { palette } = useAppearance();
   return (
     <View style={[styles.empty, { borderColor: palette.border }]}>
-      <Text style={[styles.emptyTitle, { color: palette.ink }]}>{title}</Text>
+      <Text {...headingProps(headingLevel)} style={[styles.emptyTitle, { color: palette.ink }]}>{title}</Text>
       <Text style={[styles.emptyMessage, { color: palette.inkMuted }]}>{message}</Text>
       {action}
     </View>
@@ -432,6 +458,92 @@ export function HomeSkeleton() {
     </View>
   );
 }
+
+/** Links to the public policy pages (G5). Lives here so screens covered by
+ * strict-import P0 harnesses reach it through the already-declared Layout module. */
+export function PolicyLinks({ current }: { current?: PolicyDraft["key"] }) {
+  const router = useRouter();
+  const { palette } = useAppearance();
+  return (
+    <View style={policyStyles.links} accessibilityLabel="HealthTimes policies">
+      {POLICY_DRAFTS.filter((policy) => policy.key !== current).map((policy) => (
+        <Pressable
+          key={policy.key}
+          accessibilityRole="link"
+          accessibilityLabel={policy.title}
+          onPress={() => router.push(policy.path as never)}
+          style={({ pressed }) => [policyStyles.link, { borderColor: palette.border }, pressed && policyStyles.pressed]}
+        >
+          <Text style={[policyStyles.linkText, { color: palette.blue }]}>{policy.title}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** Public newsletter sign-up (G5). Renders nothing unless the build enables it
+ * AND the Privacy Policy is approved; see src/growth/newsletter-signup.ts. */
+export function NewsletterSignup() {
+  const { palette } = useAppearance();
+  const privacy = POLICY_DRAFTS.find((policy) => policy.key === "privacy");
+  const [email, setEmail] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (Platform.OS !== "web" || !privacy || !newsletterSignupAvailable({ privacyPolicy: privacy })) return null;
+  const submit = async () => {
+    const built = buildSignupRequest({ email, consent, policyVersion: privacy.version });
+    if (!built.ok) return setStatus(built.message);
+    setBusy(true);
+    try {
+      const response = await fetch(built.request.url, built.request.init);
+      setStatus(signupResultMessage(response.status));
+    } catch {
+      setStatus(signupResultMessage(0));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={policyStyles.newsletter} accessibilityLabel="Newsletter sign-up">
+      <TextInput
+        value={email}
+        onChangeText={setEmail}
+        inputMode="email"
+        autoComplete="email"
+        autoCapitalize="none"
+        accessibilityLabel="Email address"
+        placeholder="Email address"
+        placeholderTextColor={palette.inkMuted}
+        style={[policyStyles.input, { borderColor: palette.border, color: palette.ink }]}
+      />
+      <View style={policyStyles.consentRow}>
+        <Switch value={consent} onValueChange={setConsent} accessibilityLabel={NEWSLETTER_CONSENT_LABEL} />
+        <Text style={[policyStyles.consentText, { color: palette.ink }]}>{NEWSLETTER_CONSENT_LABEL}</Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy}
+        onPress={() => void submit()}
+        style={[policyStyles.link, { borderColor: palette.border }, busy && policyStyles.pressed]}
+      >
+        <Text style={[policyStyles.linkText, { color: palette.blue }]}>Subscribe</Text>
+      </Pressable>
+      {!!status && <Text accessibilityLiveRegion="polite" style={{ color: palette.inkMuted }}>{status}</Text>}
+    </View>
+  );
+}
+
+const policyStyles = StyleSheet.create({
+  links: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  link: { minHeight: layout.touchMin, justifyContent: "center", paddingHorizontal: 14, borderWidth: 1, borderRadius: radius.sm },
+  linkText: { fontWeight: "800" },
+  pressed: { opacity: 0.7 },
+  newsletter: { gap: spacing.sm, maxWidth: 560 },
+  input: { minHeight: 48, borderWidth: 1, borderRadius: radius.md, paddingHorizontal: spacing.lg, fontSize: 16 },
+  consentRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  consentText: { flex: 1, fontSize: 15, lineHeight: 22 }
+});
 
 const styles=StyleSheet.create({
   safe:{flex:1},
