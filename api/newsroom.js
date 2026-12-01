@@ -1098,7 +1098,7 @@ async function handle(req, res) {
       }
       const email = String(body.email || '').trim().toLowerCase();
       const displayName = String(body.displayName || '').trim();
-      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !displayName || displayName.length > 160) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !displayName || displayName.length > 160) {
         return json(res, 400, { ok: false, error: 'A valid individual email and display name are required.' });
       }
       const invitation = await call('newsroom_create_invitation', {
