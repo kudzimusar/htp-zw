@@ -1,0 +1,32 @@
+name: HT Newsroom staff invitation R2
+
+on:
+  pull_request:
+    branches:
+      - release/ht-mvp-2.0-final
+    paths:
+      - 'api/newsroom.js'
+      - 'apps/mobile/src/services/newsroom-staff.ts'
+      - 'apps/mobile/src/ui/StudioStaffRolesDesk.tsx'
+      - 'tests/harness/ht-newsroom-staff-invitation-r2.test.cjs'
+      - 'package.json'
+      - '.github/workflows/ht-newsroom-staff-invite-r2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  invite-contract:
+    name: invitation-provider-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check server handler
+        run: node --check api/newsroom.js
+      - name: Offline invitation authorization and delivery-contract regression
+        run: npm run test:newsroom:invites
