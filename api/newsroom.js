@@ -565,14 +565,27 @@ function backendError(res, error) {
   return json(res, safeStatus, { ok: false, error: message });
 }
 
-async function inviteAuthUser(invitation, origin) {
+function configuredInviteRedirect() {
+  // Never derive privileged Auth invitation redirects from request Host headers.
+  const configured = String(process.env.NEWSROOM_INVITE_REDIRECT_URL || '').trim();
+  let url;
+  try { url = new URL(configured); } catch { /* fail closed below */ }
+  if (!url || url.protocol !== 'https:' || url.pathname !== '/account-access' ||
+      url.username || url.password || url.hash) {
+    const error = new Error('A trusted HTTPS /account-access invitation redirect must be configured.');
+    error.status = 503;
+    throw error;
+  }
+  return url.toString();
+}
+
+async function inviteAuthUser(invitation, redirectTo) {
   const { url, service } = config();
   if (!url || !service) {
     const error = new Error('Staff invitation delivery is not configured on the staging server.');
     error.status = 503;
     throw error;
   }
-  const redirectTo = process.env.NEWSROOM_INVITE_REDIRECT_URL || `${origin}/newsroom.html`;
   return supabaseRequest('/auth/v1/invite?redirect_to=' + encodeURIComponent(redirectTo), {
     method: 'POST',
     service: true,
@@ -606,7 +619,15 @@ async function handle(req, res) {
   const action = String(body.action || url.searchParams.get('action') || (req.method === 'GET' ? 'bootstrap' : ''));
 
   if (!rateLimit(req, action)) return json(res, 429, { ok: false, error: 'Too many requests. Try again later.' });
-  if (req.method === 'POST' && !['login', 'recover', 'adoptSession'].includes(action) && !requireCsrf(req)) {
+  // The web Staff Desk supplies a non-ambient bearer token. CSRF protection still
+  // applies unchanged to cookie-authenticated actions; bearer requests must be
+  // explicitly opted in and originate on the same first-party web host.
+  const bearerInvite = req.method === 'POST' && action === 'invite' &&
+    req.headers['x-htp-client'] === 'staff-desk-bearer-v1' &&
+    typeof req.headers.origin === 'string' && sameOrigin(req) &&
+    /^Bearer [A-Za-z0-9._-]+$/i.test(String(req.headers.authorization || ''));
+  if (req.method === 'POST' && !['login', 'recover', 'adoptSession'].includes(action) &&
+      !bearerInvite && !requireCsrf(req)) {
     return json(res, 403, { ok: false, error: 'Request integrity check failed.' });
   }
   if (req.method === 'POST' && ['login', 'recover', 'adoptSession'].includes(action) && !sameOrigin(req)) {
@@ -659,7 +680,14 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, message: 'If the account is eligible, a recovery email has been requested.' });
     }
 
-    const token = await accessToken(req, res);
+    const token = bearerInvite
+      ? String(req.headers.authorization).slice(7)
+      : await accessToken(req, res);
+    if (bearerInvite) {
+      // Verify the token with Supabase Auth; never trust client-supplied roles.
+      await supabaseRequest('/auth/v1/user', { token });
+      await registerAndContext(token, req);
+    }
 
     if (action === 'setPassword') {
       const password = String(body.password || '');
@@ -1061,17 +1089,48 @@ async function handle(req, res) {
     }
     if (action === 'invite') {
       if (!config().service) return json(res, 503, { ok: false, error: 'Staff invitation delivery is not configured on staging.' });
+      const redirectTo = configuredInviteRedirect(); // Preflight before writing an invitation.
+      const context = await call('newsroom_current_context', {});
+      if (context?.status !== 'active' ||
+          !['Publisher / Owner', 'Editor-in-Chief'].includes(context?.role) ||
+          !Array.isArray(context?.capabilities) || !context.capabilities.includes('staff.invite')) {
+        return json(res, 403, { ok: false, error: 'Publisher/EIC staff-invitation authority required.' });
+      }
+      const email = String(body.email || '').trim().toLowerCase();
+      const displayName = String(body.displayName || '').trim();
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !displayName || displayName.length > 160) {
+        return json(res, 400, { ok: false, error: 'A valid individual email and display name are required.' });
+      }
       const invitation = await call('newsroom_create_invitation', {
-        p_email: body.email,
-        p_display_name: body.displayName,
+        p_email: email,
+        p_display_name: displayName,
         p_role_name: body.role,
         p_desk: body.desk || null,
         p_country: body.country || null,
         p_assigned_editor_id: body.assignedEditorId || null
       });
-      const origin = `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
-      await inviteAuthUser(invitation, origin);
-      return json(res, 200, { ok: true, invitation, delivery: 'requested' });
+      try {
+        await inviteAuthUser(invitation, redirectTo);
+      } catch (deliveryError) {
+        // An explicit provider rejection means there was no accepted send.
+        // Cancel through the existing audited RPC, rather than leave an open
+        // duplicate-blocking record. Network/5xx uncertainty requires manual
+        // reconciliation; never silently retry or cancel a possibly sent link.
+        if ([400, 401, 403, 404, 409, 422, 429].includes(Number(deliveryError?.status))) {
+          try {
+            await call('newsroom_cancel_invitation', { p_invitation_id: invitation.id });
+          } catch {
+            const error = new Error('Provider rejected invitation; audited cancellation requires reconciliation.');
+            error.status = 502;
+            throw error;
+          }
+        }
+        throw deliveryError;
+      }
+      return json(res, 200, {
+        ok: true, invitation, delivery: 'provider_accepted',
+        delivered: false, accepted: false, activated: false
+      });
     }
     if (action === 'changeRole') {
       await call('newsroom_change_staff_role', { p_staff_id: body.staffId, p_role_name: body.role });
