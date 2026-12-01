@@ -280,7 +280,11 @@ export function createNewsroomStaffService(
         typeof globalThis !== "undefined"
           ? (globalThis as typeof globalThis & { location?: { origin?: string } }).location?.origin
           : undefined;
-      if (!runtimeOrigin || !/^https:\\/\\//.test(runtimeOrigin) && !/^http:\\/\\/localhost(?::\\d+)?$/.test(runtimeOrigin)) {
+      if (!runtimeOrigin || (
+        !runtimeOrigin.startsWith("https://") &&
+        !runtimeOrigin.startsWith("http://localhost:") &&
+        runtimeOrigin !== "http://localhost"
+      )) {
         throw new Error("Staff invitations require the protected Newsroom web Studio.");
       }
       const response = await fetch(`${runtimeOrigin}/api/newsroom`, {
