@@ -23,6 +23,7 @@ async function request({
   bearer = true,
   status = 200,
   context = authorized,
+  requestedRole = 'Reporter / Journalist',
   providerStatus = 200,
   providerError = { code: 'over_email_send_rate_limit', msg: 'Email rate limit exceeded' }
 } = {}) {
@@ -46,7 +47,7 @@ async function request({
       action: 'invite',
       email: 'internal@example.test',
       displayName: 'Internal Tester',
-      role: 'Reporter / Journalist'
+      role: requestedRole
     }
   };
   const res = {
@@ -170,4 +171,33 @@ test('missing approved account-access redirect is a pre-write blocker', async ()
   } finally {
     process.env.NEWSROOM_INVITE_REDIRECT_URL = previous;
   }
+});
+
+
+test('Editor-in-Chief cannot invite a Publisher or privileged management roles', async () => {
+  for (const requestedRole of ['Publisher / Owner', 'Managing Editor', 'Finance Manager', 'Editor-in-Chief']) {
+    const { res, calls } = await request({
+      requestedRole,
+      context: { status: 'active', role: 'Editor-in-Chief', capabilities: ['staff.invite'] }
+    });
+    assert.equal(res.statusCode, 403, requestedRole);
+    assert.equal(count(calls, '/rest/v1/rpc/newsroom_create_invitation'), 0);
+    assert.equal(count(calls, '/auth/v1/invite'), 0);
+  }
+});
+
+test('Editor-in-Chief may invite Reporter but does not confirm delivery', async () => {
+  const { res, calls } = await request({
+    context: { status: 'active', role: 'Editor-in-Chief', capabilities: ['staff.invite'] }
+  });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.payload.delivery, 'provider_accepted');
+  assert.equal(res.payload.delivered, false);
+  assert.equal(count(calls, '/auth/v1/invite'), 1);
+});
+
+test('Publisher may not create another Publisher via generic invitation', async () => {
+  const { res, calls } = await request({ requestedRole: 'Publisher / Owner' });
+  assert.equal(res.statusCode, 403);
+  assert.equal(count(calls, '/auth/v1/invite'), 0);
 });
