@@ -1096,6 +1096,18 @@ async function handle(req, res) {
           !Array.isArray(context?.capabilities) || !context.capabilities.includes('staff.invite')) {
         return json(res, 403, { ok: false, error: 'Publisher/EIC staff-invitation authority required.' });
       }
+      const targetRole = String(body.role || '').trim();
+      const editorInvitableRoles = [
+        'Reporter / Journalist', 'Contributor', 'Copy Editor', 'Fact Checker',
+        'Section Editor', 'News Editor', 'Health / Science Editor',
+        'Multimedia Editor', 'Newsletter Editor', 'Social Editor'
+      ];
+      // Generic invitations must not create new Publishers; Editor-in-Chief
+      // invitation authority is limited to non-administrative editorial roles.
+      if (targetRole === 'Publisher / Owner' ||
+          (context.role === 'Editor-in-Chief' && !editorInvitableRoles.includes(targetRole))) {
+        return json(res, 403, { ok: false, error: 'Target role requires separate Publisher authorization.' });
+      }
       const email = String(body.email || '').trim().toLowerCase();
       const displayName = String(body.displayName || '').trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !displayName || displayName.length > 160) {
@@ -1104,7 +1116,7 @@ async function handle(req, res) {
       const invitation = await call('newsroom_create_invitation', {
         p_email: email,
         p_display_name: displayName,
-        p_role_name: body.role,
+        p_role_name: targetRole,
         p_desk: body.desk || null,
         p_country: body.country || null,
         p_assigned_editor_id: body.assignedEditorId || null
