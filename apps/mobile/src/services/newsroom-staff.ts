@@ -269,19 +269,46 @@ export function createNewsroomStaffService(
       input: NewsroomStaffInviteInput
     ): Promise<{ id: string; email: string; displayName: string; role: string }> {
       const client = getClient();
-      const { data, error } = await client.rpc("newsroom_create_invitation", {
-        p_email: input.email,
-        p_display_name: input.displayName,
-        p_role_name: input.roleName,
-        p_desk: input.desk ?? null,
-        p_country: input.country ?? null
+      const sessionResult = await client.auth.getSession();
+      const token = sessionResult.data.session?.access_token;
+      if (sessionResult.error || !token) {
+        throw new Error("Sign in with an active Newsroom staff account before inviting anyone.");
+      }
+      // Server-only Auth invitations are supported from the protected web Studio.
+      // Never expose a service-role key or insert a misleading RPC-only invitation.
+      const runtimeOrigin =
+        typeof globalThis !== "undefined"
+          ? (globalThis as typeof globalThis & { location?: { origin?: string } }).location?.origin
+          : undefined;
+      if (!runtimeOrigin || !/^https:\\/\\//.test(runtimeOrigin) && !/^http:\\/\\/localhost(?::\\d+)?$/.test(runtimeOrigin)) {
+        throw new Error("Staff invitations require the protected Newsroom web Studio.");
+      }
+      const response = await fetch(`${runtimeOrigin}/api/newsroom`, {
+        method: "POST",
+        credentials: "omit",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`,
+          "X-HTP-Client": "staff-desk-bearer-v1"
+        },
+        body: JSON.stringify({
+          action: "invite",
+          email: input.email,
+          displayName: input.displayName,
+          role: input.roleName,
+          desk: input.desk ?? null,
+          country: input.country ?? null
+        })
       });
-      if (error) {
+      const payload = await response.json().catch(() => null) as
+        | { ok?: boolean; delivery?: string; error?: string; invitation?: Record<string, unknown> }
+        | null;
+      if (!response.ok || !payload?.ok || payload.delivery !== "provider_accepted") {
         throw new Error(
-          `Failed to invite staff member: ${error.message} (code ${error.code})`
+          payload?.error || "Supabase Auth did not accept the invitation request. No delivery is confirmed."
         );
       }
-      const res = data as Record<string, unknown>;
+      const res = payload.invitation ?? {};
       return {
         id: String(res.id ?? ""),
         email: String(res.email ?? input.email),
