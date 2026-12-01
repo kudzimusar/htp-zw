@@ -804,8 +804,7 @@ export function StudioStaffRolesDeskView({
                       "Editor-in-Chief",
                       "Contributor",
                       "Commercial Manager",
-                      "Finance Manager",
-                      "Publisher / Owner"
+                      "Finance Manager"
                     ].map((r) => (
                       <Pressable
                         key={r}
