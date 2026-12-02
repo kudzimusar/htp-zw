@@ -118,8 +118,8 @@ No staging DDL, staff/Auth writes, or real emails may proceed until an explicit 
 | `node --test apps/mobile/tests/p0-deep-link-security.test.mjs` | **55 PASS / 0 FAIL / 0 SKIP** |
 | `npm --prefix apps/mobile run typecheck` (`tsc --noEmit`) | **EXIT 0 (PASS)** |
 | Migration governor CI tests (`migration-governor-catalog-integrity.test.mjs`, `migration-governor-process-safety.test.mjs`) | **3 PASS / 0 FAIL / 0 SKIP** |
-| `tests/security/g3-r2-integration-certification.test.mjs` | **3 PASS / 0 FAIL / 0 SKIP** |
-| UI & Security Contract suites (`ht-mvp-rl01-uat04b-live-staging-remediation.test.mjs`, `ht-nr-vis01-owner-preview-acceptance.test.mjs`, `ht-nr-ux-conv-01.test.mjs`, `p0-security-boundary.test.mjs`) | **65 PASS / 0 FAIL / 0 SKIP** |
+| `tests/g3-r2-integration-certification.test.mjs` | **3 PASS / 0 FAIL / 0 SKIP** |
+| UI & Security Contract suites (`apps/mobile/tests/ht-mvp-uat04b-staging-contracts.test.mjs`, `apps/mobile/tests/ht-nr-owner-preview.test.mjs`, `apps/mobile/tests/ht-ux-conv-01-dashboard-workspace.test.mjs`, `apps/mobile/tests/identity-security.test.mjs`) | **65 PASS / 0 FAIL / 0 SKIP** |
 
 ### UAT Baseline Impact
 
