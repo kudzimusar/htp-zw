@@ -104,12 +104,16 @@ jobs:
           if-no-files-found: warn
 
   disposable-postgres17-staff-rbac:
-    name: disposable-postgres17-staff-rbac
+    name: disposable-postgres17-staff-rbac (PG${{ matrix.pg_version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        pg_version: ['17.6', '17.11']
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:17.6-alpine
+        image: postgres:${{ matrix.pg_version }}-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: ephemeral-ci-only
@@ -133,12 +137,13 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get install -y postgresql-client
-      - name: Verify exact PostgreSQL 17.6 engine version
+      - name: Verify exact PostgreSQL 17 engine version
         shell: bash
         run: |
           set -euo pipefail
           psql 'postgres://postgres:ephemeral-ci-only@127.0.0.1:55433/postgres' -X -A -t -c 'SHOW server_version;' | tee /tmp/postgres-17-version.txt
-          grep -Eq '^17\\.6($|[^0-9])' /tmp/postgres-17-version.txt
+          PG_VERSION_ACTUAL="$(head -n 1 /tmp/postgres-17-version.txt)"
+          [[ "$PG_VERSION_ACTUAL" == "${{ matrix.pg_version }}" || "$PG_VERSION_ACTUAL" == "${{ matrix.pg_version }} "* ]]
       - name: Execute isolated disposable PostgreSQL RBAC and lifecycle test suites
         shell: bash
         env:
@@ -155,7 +160,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ht-newsroom-staff-rbac-postgres17.6-evidence
+          name: ht-newsroom-staff-rbac-postgres${{ matrix.pg_version }}-evidence
           path: |
             /tmp/staff-rbac-lifecycle.tap
             /tmp/g2-rbac-session-boundary.tap
