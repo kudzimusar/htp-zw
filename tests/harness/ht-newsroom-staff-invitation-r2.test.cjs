@@ -385,9 +385,141 @@ test('candidate G2 migration enforces SQL RBAC ceilings and staff lifecycle repa
   assert.ok(sql.includes('security definer'));
   assert.ok(sql.includes('set search_path = public, auth'));
   assert.ok(sql.includes('public.newsroom_session_authorized()'));
-  assert.ok(sql.includes("Target role requires separate Publisher authorization"));
-  assert.ok(sql.includes("Target account requires separate Publisher authorization"));
-  assert.ok(sql.includes("when excluded.status = 'active' then null"));
-  assert.ok(sql.includes("where lower(status) = 'invited'"));
+  assert.ok(sql.includes('Target role requires separate Publisher authorization'));
+  assert.ok(sql.includes('Target account requires separate Publisher authorization'));
+  assert.ok(sql.includes('Revoked or deactivated staff accounts cannot be reactivated'));
+  assert.ok(sql.includes('Only an unrevoked suspended account may resume active status'));
+  assert.ok(sql.includes('Existing staff profile conflict'));
+  assert.ok(sql.includes('get diagnostics v_cancelled_rows = row_count'));
+  assert.ok(sql.includes("lower(sp.status) = 'invited'"));
+  assert.ok(sql.includes('for update'));
   assert.ok(sql.includes('revoke execute on function public.newsroom_sync_staff_from_auth() from public, anon, authenticated'));
+});
+
+test('spoofed X-Forwarded-Host cannot bypass configured invitation host on bearerInvite', async () => {
+  const calls = [];
+  const req = {
+    method: 'POST',
+    url: '/api/newsroom',
+    headers: {
+      host: 'evil.test',
+      'x-forwarded-host': 'evil.test',
+      'x-forwarded-proto': 'https',
+      'x-forwarded-for': '192.0.2.' + nextIp++,
+      origin: 'https://evil.test',
+      authorization: 'Bearer test.jwt.value',
+      'x-htp-client': 'staff-desk-bearer-v1'
+    },
+    body: {
+      action: 'invite',
+      email: 'internal@example.test',
+      displayName: 'Internal Tester',
+      role: 'Reporter / Journalist'
+    }
+  };
+  const res = {
+    statusCode: 200,
+    headers: {},
+    setHeader(name, value) { this.headers[name] = value; },
+    getHeader(name) { return this.headers[name]; },
+    end(text) { this.payload = JSON.parse(text); }
+  };
+  const previousFetch = global.fetch;
+  global.fetch = async (requestUrl, opts = {}) => {
+    const path = new URL(requestUrl).pathname;
+    calls.push({ path, opts });
+    if (path === '/auth/v1/user') return new Response(JSON.stringify({ id: 'u-1' }), { status: 200 });
+    if (path === '/rest/v1/rpc/newsroom_register_session') return new Response('null', { status: 200 });
+    if (path === '/rest/v1/rpc/newsroom_current_context') return new Response(JSON.stringify(authorized), { status: 200 });
+    throw new Error('Should not reach invitation write/provider: ' + path);
+  };
+  try {
+    await handle(req, res);
+    assert.equal(res.statusCode, 403);
+    assert.equal(count(calls, '/rest/v1/rpc/newsroom_create_invitation'), 0);
+    assert.equal(count(calls, '/auth/v1/invite'), 0);
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
+test('NEWSROOM_ALLOWED_REDIRECT_HOSTS rejects unallowlisted redirect hosts and permits allowlisted hosts', async () => {
+  const prevAllowlist = process.env.NEWSROOM_ALLOWED_REDIRECT_HOSTS;
+  process.env.NEWSROOM_ALLOWED_REDIRECT_HOSTS = 'trusted.example';
+  try {
+    const deniedInvite = await request();
+    assert.equal(deniedInvite.res.statusCode, 503);
+    assert.equal(count(deniedInvite.calls, '/auth/v1/invite'), 0);
+
+    process.env.NEWSROOM_ALLOWED_REDIRECT_HOSTS = 'staging.test, trusted.example';
+    const allowedInvite = await request();
+    assert.equal(allowedInvite.res.statusCode, 200);
+    assert.equal(allowedInvite.res.payload.delivery, 'provider_accepted');
+    assert.equal(allowedInvite.res.payload.delivered, false);
+    assert.equal(allowedInvite.res.payload.accepted, false);
+    assert.equal(allowedInvite.res.payload.activated, false);
+  } finally {
+    if (prevAllowlist === undefined) delete process.env.NEWSROOM_ALLOWED_REDIRECT_HOSTS;
+    else process.env.NEWSROOM_ALLOWED_REDIRECT_HOSTS = prevAllowlist;
+  }
+});
+
+test('bearerInvite authenticates via Bearer header even when _vercel_jwt and htp_nr_* cookies are present', async () => {
+  const calls = [];
+  const req = {
+    method: 'POST',
+    url: '/api/newsroom',
+    headers: {
+      host: 'staging.test',
+      'x-forwarded-host': 'staging.test',
+      'x-forwarded-proto': 'https',
+      'x-forwarded-for': '192.0.2.' + nextIp++,
+      origin: 'https://staging.test',
+      cookie: '_vercel_jwt=vercel-edge-cookie; htp_nr_access=stale-cookie-jwt; htp_nr_csrf=csrf1',
+      authorization: 'Bearer fresh.bearer.jwt',
+      'x-htp-client': 'staff-desk-bearer-v1'
+    },
+    body: {
+      action: 'invite',
+      email: 'reporter@example.test',
+      displayName: 'Reporter Name',
+      role: 'Reporter / Journalist'
+    }
+  };
+  const res = {
+    statusCode: 200,
+    headers: {},
+    setHeader(name, value) { this.headers[name] = value; },
+    getHeader(name) { return this.headers[name]; },
+    end(text) { this.payload = JSON.parse(text); }
+  };
+  const previousFetch = global.fetch;
+  global.fetch = async (requestUrl, opts = {}) => {
+    const path = new URL(requestUrl).pathname;
+    calls.push({ path, opts });
+    if (path === '/auth/v1/user') return new Response(JSON.stringify({ id: 'u-1' }), { status: 200 });
+    if (path === '/rest/v1/rpc/newsroom_register_session') return new Response('null', { status: 200 });
+    if (path === '/rest/v1/rpc/newsroom_current_context') return new Response(JSON.stringify(authorized), { status: 200 });
+    if (path === '/rest/v1/rpc/newsroom_create_invitation') {
+      return new Response(JSON.stringify({
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        email: 'reporter@example.test',
+        display_name: 'Reporter Name',
+        role: 'Reporter / Journalist'
+      }), { status: 200 });
+    }
+    if (path === '/auth/v1/invite') return new Response(JSON.stringify({ id: 'prov-1' }), { status: 200 });
+    throw new Error('Unexpected call: ' + path);
+  };
+  try {
+    await handle(req, res);
+    assert.equal(res.statusCode, 200);
+    const authUserCall = calls.find((c) => c.path === '/auth/v1/user');
+    assert.equal(authUserCall.opts.headers.Authorization, 'Bearer fresh.bearer.jwt');
+    assert.equal(res.payload.delivered, false);
+    assert.equal(res.payload.accepted, false);
+    assert.equal(res.payload.activated, false);
+  } finally {
+    global.fetch = previousFetch;
+  }
 });

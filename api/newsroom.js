@@ -110,8 +110,15 @@ function sameOrigin(req) {
   if (!origin) return true;
   try {
     const o = new URL(origin);
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
-    return o.host === host;
+    if (
+      o.protocol !== 'https:' &&
+      !(o.protocol === 'http:' && (o.hostname === 'localhost' || o.hostname === '127.0.0.1'))
+    ) {
+      return false;
+    }
+    const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').trim();
+    if (!rawHost || rawHost.includes(',') || /\s/.test(rawHost)) return false;
+    return o.host === rawHost;
   } catch {
     return false;
   }
@@ -627,6 +634,15 @@ function configuredAccountAccessRedirect(envName, errorMessage) {
     const error = new Error(errorMessage);
     error.status = 503;
     throw error;
+  }
+  const rawAllowlist = String(process.env.NEWSROOM_ALLOWED_REDIRECT_HOSTS || '').trim();
+  if (rawAllowlist) {
+    const allowedHosts = rawAllowlist.split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+    if (!allowedHosts.includes(url.hostname.toLowerCase())) {
+      const error = new Error(errorMessage);
+      error.status = 503;
+      throw error;
+    }
   }
   return url.toString();
 }
@@ -1149,6 +1165,14 @@ async function handle(req, res) {
         'NEWSROOM_INVITE_REDIRECT_URL',
         'A trusted HTTPS /account-access invitation redirect must be configured.'
       ); // Preflight before writing an invitation.
+      if (bearerInvite && req.headers.origin) {
+        let originUrl;
+        try { originUrl = new URL(req.headers.origin); } catch { originUrl = null; }
+        const redirectUrl = new URL(redirectTo);
+        if (!originUrl || originUrl.origin !== redirectUrl.origin) {
+          return json(res, 403, { ok: false, error: 'Origin does not match configured invitation host.' });
+        }
+      }
       const context = await call('newsroom_current_context', {});
       if (String(context?.status || '').toLowerCase() !== 'active' ||
           !['Publisher / Owner', 'Editor-in-Chief'].includes(context?.role) ||

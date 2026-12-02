@@ -376,6 +376,49 @@ test("createInvitation surfaces structured object error messages and fails close
   }
 });
 
+test("bindStaffPublicAuthor preserves canonical author IDs without creating duplicates and fails closed on denial", async () => {
+  const calls = [];
+  const allowedService = createNewsroomStaffService({
+    async rpc(fn, args) {
+      calls.push({ fn, args });
+      if (fn === "newsroom_bind_staff_public_author") {
+        return {
+          data: {
+            staff_profile_id: args.p_staff_id,
+            public_author_id: args.p_author_id,
+            previous_author_id: null
+          },
+          error: null
+        };
+      }
+      throw new Error(`Unexpected RPC ${fn}`);
+    }
+  });
+
+  const wpAuthorUuid = "00000000-0000-4000-8000-000000000002";
+  const bound = await allowedService.bindStaffPublicAuthor("staff-michael-1", wpAuthorUuid);
+  assert.deepEqual(bound, {
+    staffProfileId: "staff-michael-1",
+    publicAuthorId: wpAuthorUuid,
+    previousAuthorId: null
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].fn, "newsroom_bind_staff_public_author");
+
+  const deniedService = createNewsroomStaffService({
+    async rpc() {
+      return {
+        data: null,
+        error: { message: "story.edit_all capability required for public author binding", code: "42501" }
+      };
+    }
+  });
+  await assert.rejects(
+    () => deniedService.bindStaffPublicAuthor("staff-michael-1", wpAuthorUuid),
+    /story\.edit_all capability required/
+  );
+});
+
 test("Owner signup without a confirmed session returns verification-required and never bootstraps", async () => {
   const calls = [];
   const service = createNewsroomStaffService({
