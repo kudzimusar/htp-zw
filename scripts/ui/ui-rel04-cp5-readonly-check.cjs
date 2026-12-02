@@ -32,6 +32,14 @@ function count(text, needle) {
   return String(text || '').split(needle).length - 1;
 }
 
+// Run every existing CP5 assertion against the same read-only APIs, but avoid
+// issuing 13 expensive PostgREST requests simultaneously on Free-tier staging.
+async function sequentialReadOnlyRpcChecks(checks) {
+  const results = [];
+  for (const check of checks) results.push(await check());
+  return results;
+}
+
 async function main() {
   const base = String(process.env.HEALTHTIMES_SUPABASE_URL || process.env.SUPABASE_URL || '').replace(/\/$/, '');
   const key = process.env.HEALTHTIMES_SUPABASE_PUBLISHABLE_KEY ||
@@ -75,20 +83,20 @@ async function main() {
     sitemapXml,
     feedRows,
     hospaz
-  ] = await Promise.all([
-    rpc('ag05_resolve_public_path', { p_path: directPath }),
-    rpc('ag05_resolve_public_path', { p_path: premiumPath }),
-    rpc('ag05_resolve_public_path', { p_path: aliasPath }),
-    rpc('ag05_resolve_public_path', { p_path: explicit404Path }),
-    rpc('ag05_public_story_document', { p_path: directPath }),
-    rpc('ag05_public_story_document', { p_path: premiumPath }),
-    rpc('ag05_public_context_document', { p_path: categoryPath }),
-    rpc('ag05_public_context_document', { p_path: tagPath }),
-    rpc('ag05_public_context_document', { p_path: authorPath }),
-    rpc('ag05_public_context_document', { p_path: unverifiableAuthorAliasPath }),
-    rpc('ag05_public_sitemap_xml', {}),
-    rpc('ag05_public_feed_rows', { p_limit: EXPECTED_FEED_ITEMS }),
-    rpc('ag05_hospaz_direct_ad_preview', {})
+  ] = await sequentialReadOnlyRpcChecks([
+    () => rpc('ag05_resolve_public_path', { p_path: directPath }),
+    () => rpc('ag05_resolve_public_path', { p_path: premiumPath }),
+    () => rpc('ag05_resolve_public_path', { p_path: aliasPath }),
+    () => rpc('ag05_resolve_public_path', { p_path: explicit404Path }),
+    () => rpc('ag05_public_story_document', { p_path: directPath }),
+    () => rpc('ag05_public_story_document', { p_path: premiumPath }),
+    () => rpc('ag05_public_context_document', { p_path: categoryPath }),
+    () => rpc('ag05_public_context_document', { p_path: tagPath }),
+    () => rpc('ag05_public_context_document', { p_path: authorPath }),
+    () => rpc('ag05_public_context_document', { p_path: unverifiableAuthorAliasPath }),
+    () => rpc('ag05_public_sitemap_xml', {}),
+    () => rpc('ag05_public_feed_rows', { p_limit: EXPECTED_FEED_ITEMS }),
+    () => rpc('ag05_hospaz_direct_ad_preview', {})
   ]);
 
   const directRoute = routeDecision(directResolution);

@@ -50,10 +50,31 @@ export interface StudioStaffRolesDeskViewProps {
   onInviteStaff: (input: NewsroomStaffInviteInput) => Promise<void>;
   onCancelInvite: (invitationId: string) => Promise<void>;
   canManage: boolean;
+  currentActorRole?: string | null;
   actionMessage: string | null;
   isMutating: boolean;
   isOwnerPreview?: boolean;
 }
+
+const EDITOR_MANAGED_ROLES = [
+  "Reporter / Journalist",
+  "Contributor",
+  "Copy Editor",
+  "Fact Checker",
+  "Section Editor",
+  "News Editor",
+  "Health / Science Editor",
+  "Multimedia Editor",
+  "Newsletter Editor",
+  "Social Editor"
+] as const;
+
+const PUBLISHER_INVITABLE_MANAGEMENT_ROLES = [
+  "Managing Editor",
+  "Editor-in-Chief",
+  "Commercial Manager",
+  "Finance Manager"
+] as const;
 
 const STATUS_COLORS: Record<string, { bg: string; text: string }> = {
   active: { bg: "#DCFCE7", text: "#166534" },
@@ -144,6 +165,7 @@ export function StudioStaffRolesDeskView({
   onInviteStaff,
   onCancelInvite,
   canManage,
+  currentActorRole = null,
   actionMessage,
   isMutating,
   isOwnerPreview = false
@@ -155,6 +177,28 @@ export function StudioStaffRolesDeskView({
   // Local state for role assignment picker
   const [selectedStaffForRole, setSelectedStaffForRole] = useState<string | null>(null);
   const [targetRoleName, setTargetRoleName] = useState<string>("");
+
+  const isPublisherActor =
+    currentActorRole === "Publisher / Owner" ||
+    (isOwnerPreview && !currentActorRole);
+
+  const assignableChangeRoles = useMemo(() => {
+    const catalog = (directory?.roles ?? []).filter(
+      (r) => r.name !== "Publisher / Owner"
+    );
+    if (isPublisherActor) return catalog;
+    return catalog.filter((r) =>
+      (EDITOR_MANAGED_ROLES as readonly string[]).includes(r.name)
+    );
+  }, [directory?.roles, isPublisherActor]);
+
+  const invitableRoleOptions = useMemo(
+    () =>
+      isPublisherActor
+        ? [...EDITOR_MANAGED_ROLES, ...PUBLISHER_INVITABLE_MANAGEMENT_ROLES]
+        : [...EDITOR_MANAGED_ROLES],
+    [isPublisherActor]
+  );
 
   // Local state for invite modal/form
   const [showInviteForm, setShowInviteForm] = useState(false);
@@ -571,7 +615,7 @@ export function StudioStaffRolesDeskView({
                               showsHorizontalScrollIndicator={false}
                               style={styles.rolesScroll}
                             >
-                              {(directory?.roles ?? []).map((r) => (
+                              {assignableChangeRoles.map((r) => (
                                 <Pressable
                                   key={r.id}
                                   onPress={() => setTargetRoleName(r.name)}
@@ -796,17 +840,7 @@ export function StudioStaffRolesDeskView({
                     showsHorizontalScrollIndicator={false}
                     style={styles.rolesScroll}
                   >
-                    {[
-                      "Reporter / Journalist",
-                      "Section Editor",
-                      "Copy Editor",
-                      "Managing Editor",
-                      "Editor-in-Chief",
-                      "Contributor",
-                      "Commercial Manager",
-                      "Finance Manager",
-                      "Publisher / Owner"
-                    ].map((r) => (
+                    {invitableRoleOptions.map((r) => (
                       <Pressable
                         key={r}
                         onPress={() => setInviteRole(r)}
@@ -994,6 +1028,7 @@ export function StudioStaffRolesDesk({
   initialTab?: StaffDeskTab;
 } = {}) {
   const [directory, setDirectory] = useState<NewsroomStaffOperationsDirectory | null>(null);
+  const [currentActorRole, setCurrentActorRole] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
@@ -1007,8 +1042,19 @@ export function StudioStaffRolesDesk({
     setIsLoading(true);
     setError(null);
     try {
-      const data = await services.newsroomStaff.getStaffOperationsDirectory();
-      setDirectory(data);
+      const [dirResult, authResult] = await Promise.allSettled([
+        services.newsroomStaff.getStaffOperationsDirectory(),
+        services.authorization.getSnapshot()
+      ]);
+      if (dirResult.status === "rejected") {
+        throw dirResult.reason;
+      }
+      setDirectory(dirResult.value);
+      if (authResult.status === "fulfilled" && authResult.value?.status === "authorized") {
+        setCurrentActorRole(authResult.value.role ?? null);
+      } else {
+        setCurrentActorRole(null);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1074,7 +1120,7 @@ export function StudioStaffRolesDesk({
     setError(null);
     try {
       const res = await services.newsroomStaff.createInvitation(input);
-      setActionMessage(`Invitation sent to ${res.email} as ${res.role}.`);
+      setActionMessage(`Supabase Auth accepted the invitation request for ${res.email} (${res.role}). Mailbox delivery and activation are not yet verified.`);
       await loadDirectory();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1117,6 +1163,7 @@ export function StudioStaffRolesDesk({
       onInviteStaff={handleInviteStaff}
       onCancelInvite={handleCancelInvite}
       canManage={directory?.canManageStaff ?? false}
+      currentActorRole={currentActorRole}
       actionMessage={actionMessage}
       isMutating={isMutating}
     />

@@ -29,7 +29,8 @@ export function mapStaffMember(raw: Record<string, unknown>): NewsroomStaffMembe
     lastLoginAt: raw.last_login_at ? String(raw.last_login_at) : null,
     createdAt: String(raw.created_at ?? new Date().toISOString()),
     activeSessionsCount: Number(raw.active_sessions_count ?? 0),
-    capabilities: Array.isArray(raw.capabilities) ? raw.capabilities.map(String) : []
+    capabilities: Array.isArray(raw.capabilities) ? raw.capabilities.map(String) : [],
+    publicAuthorId: raw.public_author_id ? String(raw.public_author_id) : null
   };
 }
 
@@ -269,19 +270,65 @@ export function createNewsroomStaffService(
       input: NewsroomStaffInviteInput
     ): Promise<{ id: string; email: string; displayName: string; role: string }> {
       const client = getClient();
-      const { data, error } = await client.rpc("newsroom_create_invitation", {
-        p_email: input.email,
-        p_display_name: input.displayName,
-        p_role_name: input.roleName,
-        p_desk: input.desk ?? null,
-        p_country: input.country ?? null
-      });
-      if (error) {
-        throw new Error(
-          `Failed to invite staff member: ${error.message} (code ${error.code})`
-        );
+      const sessionResult = await client.auth.getSession();
+      const token = sessionResult.data.session?.access_token;
+      if (sessionResult.error || !token) {
+        throw new Error("Sign in with an active Newsroom staff account before inviting anyone.");
       }
-      const res = data as Record<string, unknown>;
+      // Server-only Auth invitations are supported from the protected web Studio.
+      // Never expose a service-role key or insert a misleading RPC-only invitation.
+      const runtimeOrigin =
+        typeof globalThis !== "undefined"
+          ? (globalThis as typeof globalThis & { location?: { origin?: string } }).location?.origin
+          : undefined;
+      if (!runtimeOrigin || (
+        !runtimeOrigin.startsWith("https://") &&
+        !runtimeOrigin.startsWith("http://localhost:") &&
+        runtimeOrigin !== "http://localhost"
+      )) {
+        throw new Error("Staff invitations require the protected Newsroom web Studio.");
+      }
+      // Same-origin credentials allow Vercel Deployment Protection (_vercel_jwt) on protected staging,
+      // while the server's bearerInvite path still authenticates exclusively via the explicit Bearer header.
+      const response = await fetch(`${runtimeOrigin}/api/newsroom`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${token}`,
+          "X-HTP-Client": "staff-desk-bearer-v1"
+        },
+        body: JSON.stringify({
+          action: "invite",
+          email: input.email,
+          displayName: input.displayName,
+          role: input.roleName,
+          desk: input.desk ?? null,
+          country: input.country ?? null
+        })
+      });
+      const payload = await response.json().catch(() => null) as
+        | {
+            ok?: boolean;
+            delivery?: string;
+            error?: string | { message?: unknown };
+            message?: unknown;
+            invitation?: Record<string, unknown>;
+          }
+        | null;
+      if (!response.ok || !payload?.ok || payload.delivery !== "provider_accepted") {
+        const rawError = payload?.error;
+        const errorMessage =
+          typeof rawError === "string" && rawError.trim()
+            ? rawError
+            : rawError && typeof rawError === "object" && typeof (rawError as { message?: unknown }).message === "string"
+              ? String((rawError as { message: string }).message)
+              : typeof payload?.message === "string" && payload.message.trim()
+                ? payload.message
+                : "Supabase Auth did not accept the invitation request. No delivery is confirmed.";
+        throw new Error(errorMessage);
+      }
+      const res = payload.invitation ?? {};
       return {
         id: String(res.id ?? ""),
         email: String(res.email ?? input.email),
@@ -300,6 +347,28 @@ export function createNewsroomStaffService(
           `Failed to cancel staff invitation: ${error.message} (code ${error.code})`
         );
       }
+    },
+
+    async bindStaffPublicAuthor(
+      staffId: string,
+      authorId: string | null
+    ): Promise<{ staffProfileId: string; publicAuthorId: string | null; previousAuthorId: string | null }> {
+      const client = getClient();
+      const { data, error } = await client.rpc("newsroom_bind_staff_public_author", {
+        p_staff_id: staffId,
+        p_author_id: authorId
+      });
+      if (error) {
+        throw new Error(
+          `Failed to bind staff public author: ${error.message} (code ${error.code})`
+        );
+      }
+      const res = (data as Record<string, unknown>) ?? {};
+      return {
+        staffProfileId: String(res.staff_profile_id ?? staffId),
+        publicAuthorId: res.public_author_id ? String(res.public_author_id) : null,
+        previousAuthorId: res.previous_author_id ? String(res.previous_author_id) : null
+      };
     },
 
     async bootstrapOwner(): Promise<{ success: boolean; staffId?: string; role?: string; error?: string }> {
