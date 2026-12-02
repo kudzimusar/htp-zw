@@ -201,3 +201,193 @@ test('Publisher may not create another Publisher via generic invitation', async 
   assert.equal(res.statusCode, 403);
   assert.equal(count(calls, '/auth/v1/invite'), 0);
 });
+
+async function rawAction({
+  body,
+  context = authorized,
+  targetRole = 'Reporter / Journalist',
+  targetFound = true
+}) {
+  const calls = [];
+  const req = {
+    method: 'POST',
+    url: '/api/newsroom',
+    headers: {
+      host: 'staging.test',
+      'x-forwarded-host': 'staging.test',
+      'x-forwarded-proto': 'https',
+      'x-forwarded-for': '192.0.2.' + nextIp++,
+      origin: 'https://staging.test',
+      cookie: 'htp_nr_access=session.jwt.value; htp_nr_csrf=csrf-token-value',
+      'x-htp-csrf': 'csrf-token-value'
+    },
+    body
+  };
+  const res = {
+    statusCode: 200,
+    headers: {},
+    setHeader(name, value) { this.headers[name] = value; },
+    getHeader(name) { return this.headers[name]; },
+    end(text) { this.payload = JSON.parse(text); }
+  };
+  const previousFetch = global.fetch;
+  global.fetch = async (requestUrl, opts = {}) => {
+    const parsed = new URL(requestUrl);
+    const path = parsed.pathname;
+    calls.push({ path, url: parsed, opts });
+    if (path === '/auth/v1/user') {
+      return new Response(JSON.stringify({ id: 'user-test' }), { status: 200 });
+    }
+    if (path === '/auth/v1/recover') {
+      return new Response('{}', { status: 200 });
+    }
+    if (path === '/rest/v1/rpc/newsroom_current_context') {
+      return new Response(JSON.stringify(context), { status: 200 });
+    }
+    if (path === '/rest/v1/staff_profiles') {
+      return new Response(
+        JSON.stringify(targetFound ? [{ id: 'staff-target-1', newsroom_roles: { name: targetRole } }] : []),
+        { status: 200 }
+      );
+    }
+    if (path === '/rest/v1/rpc/newsroom_change_staff_role') {
+      return new Response('null', { status: 200 });
+    }
+    if (path === '/rest/v1/rpc/newsroom_revoke_staff') {
+      return new Response('null', { status: 200 });
+    }
+    throw new Error('Unexpected backend call: ' + path);
+  };
+  try {
+    await handle(req, res);
+    return { calls, res };
+  } finally {
+    global.fetch = previousFetch;
+  }
+}
+
+test('recovery action fails closed without trusted HTTPS /account-access redirect and never uses Host fallback', async () => {
+  const previous = process.env.NEWSROOM_RECOVERY_REDIRECT_URL;
+  delete process.env.NEWSROOM_RECOVERY_REDIRECT_URL;
+  try {
+    const missing = await rawAction({ body: { action: 'recover', email: 'staff@example.test' } });
+    assert.equal(missing.res.statusCode, 503);
+    assert.equal(count(missing.calls, '/auth/v1/recover'), 0);
+
+    process.env.NEWSROOM_RECOVERY_REDIRECT_URL = 'https://staging.test/newsroom.html';
+    const wrongPath = await rawAction({ body: { action: 'recover', email: 'staff@example.test' } });
+    assert.equal(wrongPath.res.statusCode, 503);
+    assert.equal(count(wrongPath.calls, '/auth/v1/recover'), 0);
+
+    process.env.NEWSROOM_RECOVERY_REDIRECT_URL = 'https://staging.test/account-access';
+    const ok = await rawAction({ body: { action: 'recover', email: 'staff@example.test' } });
+    assert.equal(ok.res.statusCode, 200);
+    const call = ok.calls.find((c) => c.path === '/auth/v1/recover');
+    assert.ok(call);
+    assert.equal(call.url.searchParams.get('redirect_to'), 'https://staging.test/account-access');
+  } finally {
+    if (previous === undefined) delete process.env.NEWSROOM_RECOVERY_REDIRECT_URL;
+    else process.env.NEWSROOM_RECOVERY_REDIRECT_URL = previous;
+  }
+});
+
+test('changeRole blocks Publisher elevation and enforces EIC target-role ceilings', async () => {
+  const pubOwnerCtx = { status: 'active', role: 'Publisher / Owner', capabilities: ['staff.manage'] };
+  for (const role of ['Publisher / Owner', 'admin', 'publisher']) {
+    const { res, calls } = await rawAction({
+      context: pubOwnerCtx,
+      body: { action: 'changeRole', staffId: 'staff-target-1', role }
+    });
+    assert.equal(res.statusCode, 403, role);
+    assert.equal(count(calls, '/rest/v1/rpc/newsroom_change_staff_role'), 0);
+  }
+
+  const pubAssignEic = await rawAction({
+    context: pubOwnerCtx,
+    body: { action: 'changeRole', staffId: 'staff-target-1', role: 'Editor-in-Chief' }
+  });
+  assert.equal(pubAssignEic.res.statusCode, 200);
+
+  const eicCtx = { status: 'active', role: 'Editor-in-Chief', capabilities: ['staff.manage'] };
+  for (const role of ['Managing Editor', 'Finance Manager', 'Editor-in-Chief']) {
+    const { res, calls } = await rawAction({
+      context: eicCtx,
+      body: { action: 'changeRole', staffId: 'staff-target-1', role }
+    });
+    assert.equal(res.statusCode, 403, role);
+    assert.equal(count(calls, '/rest/v1/rpc/newsroom_change_staff_role'), 0);
+  }
+
+  for (const targetRole of ['Publisher / Owner', 'Managing Editor', 'Finance Manager']) {
+    const { res, calls } = await rawAction({
+      context: eicCtx,
+      targetRole,
+      body: { action: 'changeRole', staffId: 'staff-target-1', role: 'Section Editor' }
+    });
+    assert.equal(res.statusCode, 403, targetRole);
+    assert.equal(count(calls, '/rest/v1/rpc/newsroom_change_staff_role'), 0);
+  }
+
+  const eicAssignSection = await rawAction({
+    context: eicCtx,
+    targetRole: 'Reporter / Journalist',
+    body: { action: 'changeRole', staffId: 'staff-target-1', role: 'Section Editor' }
+  });
+  assert.equal(eicAssignSection.res.statusCode, 200);
+});
+
+test('revokeStaff enforces EIC target-role ceiling while allowing Publisher governance', async () => {
+  const eicCtx = { status: 'active', role: 'Editor-in-Chief', capabilities: ['staff.manage', 'staff.revoke'] };
+  for (const targetRole of ['Publisher / Owner', 'Managing Editor']) {
+    const { res, calls } = await rawAction({
+      context: eicCtx,
+      targetRole,
+      body: { action: 'revokeStaff', staffId: 'staff-target-1', status: 'revoked' }
+    });
+    assert.equal(res.statusCode, 403, targetRole);
+    assert.equal(count(calls, '/rest/v1/rpc/newsroom_revoke_staff'), 0);
+  }
+
+  const eicReporter = await rawAction({
+    context: eicCtx,
+    targetRole: 'Reporter / Journalist',
+    body: { action: 'revokeStaff', staffId: 'staff-target-1', status: 'suspended' }
+  });
+  assert.equal(eicReporter.res.statusCode, 200);
+
+  const pubOwnerCtx = { status: 'active', role: 'Publisher / Owner', capabilities: ['staff.manage', 'staff.revoke'] };
+  const pubEic = await rawAction({
+    context: pubOwnerCtx,
+    targetRole: 'Editor-in-Chief',
+    body: { action: 'revokeStaff', staffId: 'staff-target-1', status: 'suspended' }
+  });
+  assert.equal(pubEic.res.statusCode, 200);
+});
+
+test('candidate G2 migration enforces SQL RBAC ceilings and staff lifecycle repairs', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const sqlPath = path.resolve(
+    __dirname,
+    '../../supabase/migrations/candidates/20261202010000_ht_nr_r2_staff_rbac_ceiling_and_lifecycle.sql'
+  );
+  const sql = fs.readFileSync(sqlPath, 'utf8');
+  for (const fn of [
+    'public.newsroom_create_invitation',
+    'public.newsroom_change_staff_role',
+    'public.newsroom_revoke_staff',
+    'public.newsroom_update_staff_status',
+    'public.newsroom_sync_staff_from_auth',
+    'public.newsroom_cancel_invitation'
+  ]) {
+    assert.ok(sql.includes('create or replace function ' + fn), 'missing ' + fn);
+  }
+  assert.ok(sql.includes('security definer'));
+  assert.ok(sql.includes('set search_path = public, auth'));
+  assert.ok(sql.includes('public.newsroom_session_authorized()'));
+  assert.ok(sql.includes("Target role requires separate Publisher authorization"));
+  assert.ok(sql.includes("Target account requires separate Publisher authorization"));
+  assert.ok(sql.includes("when excluded.status = 'active' then null"));
+  assert.ok(sql.includes("where lower(status) = 'invited'"));
+  assert.ok(sql.includes('revoke execute on function public.newsroom_sync_staff_from_auth() from public, anon, authenticated'));
+});

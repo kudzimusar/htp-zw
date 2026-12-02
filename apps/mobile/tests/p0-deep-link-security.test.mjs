@@ -366,3 +366,33 @@ test("a provider error or a malformed callback never yields a session", async ()
   assert.equal((await auth.handleAuthCallback(CALLBACK + "&error=access_denied")).status, "blocked");
   assert.equal((await auth.handleAuthCallback("not a url")).status, "error");
 });
+
+test("staff invite and recovery fragments map to password setup without inferring owner activation", () => withWindow(fakeBrowser(ORIGIN + "/account-access"), () => {
+  const { parseAccountCallback } = parserFor("web", globalThis.window);
+  assert.deepEqual(
+    parseAccountCallback(ORIGIN + "/account-access#access_token=a&refresh_token=b&type=invite"),
+    { mode: "invite" }
+  );
+  assert.deepEqual(
+    parseAccountCallback(ORIGIN + "/account-access?mode=invite&code=x"),
+    { mode: "invite" }
+  );
+  assert.deepEqual(
+    parseAccountCallback(ORIGIN + "/account-access#access_token=a&refresh_token=b&type=recovery"),
+    { mode: "recovery" }
+  );
+  assert.deepEqual(
+    parseAccountCallback(ORIGIN + "/account-access#access_token=a&refresh_token=b&type=owner-activation"),
+    { mode: null }
+  );
+}));
+
+test("mounted account screen enters new-password mode for verified invite callbacks without owner bootstrap", () => withWindow(fakeBrowser(ORIGIN + "/account-access"), async () => {
+  const url = ORIGIN + "/account-access#access_token=a&refresh_token=b&type=invite";
+  const screen = mountAccount({ os: "web", browser: globalThis.window, initialUrl: url });
+  await flush();
+  assert.equal(screen.calls.callbacks.length, 1);
+  assert.equal(screen.calls.bootstraps, 0);
+  assert.equal(screen.states[0], "new-password");
+  screen.unmount();
+}));

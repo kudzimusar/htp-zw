@@ -19,6 +19,7 @@ export default function AccountAccessScreen(){
   const [displayName,setDisplayName]=useState("");
   const [status,setStatus]=useState("");
   const consumedCallbacks=useRef(new Set<string>());
+  const inviteOnboarding=useRef(false);
 
   const validEmail=email.trim().includes("@");
   const strongEnough=password.length>=8;
@@ -47,10 +48,15 @@ export default function AccountAccessScreen(){
           router.replace("/studio" as never);
           return;
         }
-        if(callback.mode==="recovery"){
+        if(callback.mode==="recovery" || callback.mode==="invite"){
+          inviteOnboarding.current=callback.mode==="invite";
           setMode("new-password");
           setPassword("");
+          if(callback.mode==="invite"){
+            setStatus("Invitation verified. Set a password for your HealthTimes staff account.");
+          }
         }else{
+          inviteOnboarding.current=false;
           setMode("sign-in");
         }
       }
@@ -79,7 +85,12 @@ export default function AccountAccessScreen(){
       setStatus(result.message);
       if(result.status==="success"){
         setPassword("");
-        setMode("sign-in");
+        if(inviteOnboarding.current){
+          inviteOnboarding.current=false;
+          router.replace("/studio" as never);
+        }else{
+          setMode("sign-in");
+        }
       }
       return;
     }

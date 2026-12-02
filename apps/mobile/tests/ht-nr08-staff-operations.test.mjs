@@ -205,7 +205,13 @@ test("HT-NR-CLOSE Wave C: Security capability checks enforce staff.view and staf
 
 test("HT-NR-CLOSE Wave C: createNewsroomStaffService invokes correct RPCs and handles errors", async () => {
   const calls = [];
+  const fetchCalls = [];
   const fakeClient = {
+    auth: {
+      async getSession() {
+        return { data: { session: { access_token: "token-staff-1" } }, error: null };
+      }
+    },
     async rpc(fn, args) {
       calls.push({ fn, args });
       if (fn === "newsroom_get_staff_operations_directory") {
@@ -220,48 +226,154 @@ test("HT-NR-CLOSE Wave C: createNewsroomStaffService invokes correct RPCs and ha
       if (fn === "newsroom_revoke_session") {
         return { data: 2, error: null };
       }
-      if (fn === "newsroom_create_invitation") {
-        return { data: { id: "new-inv-1", email: args.p_email, display_name: args.p_display_name, role: args.p_role_name }, error: null };
-      }
       if (fn === "newsroom_cancel_invitation") {
         return { data: null, error: null };
+      }
+      if (fn === "newsroom_bind_staff_public_author") {
+        return {
+          data: {
+            staff_profile_id: args.p_staff_id,
+            public_author_id: args.p_author_id,
+            previous_author_id: null
+          },
+          error: null
+        };
       }
       return { data: null, error: { message: "Unknown RPC", code: "P0001" } };
     }
   };
 
-  const service = createNewsroomStaffService(fakeClient);
+  const previousLocation = globalThis.location;
+  const previousFetch = globalThis.fetch;
+  globalThis.location = { origin: "https://healthtimes-staging.vercel.app" };
+  globalThis.fetch = async (url, init = {}) => {
+    fetchCalls.push({ url, init });
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        delivery: "provider_accepted",
+        invitation: {
+          id: "new-inv-1",
+          email: "test@example.com",
+          display_name: "Test User",
+          role: "Reporter / Journalist"
+        }
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  };
 
-  const dir = await service.getStaffOperationsDirectory();
-  assert.equal(dir.canManageStaff, true);
+  try {
+    const service = createNewsroomStaffService(fakeClient);
 
-  await service.changeStaffRole("staff-1", "Managing Editor");
-  assert.deepEqual(calls[1], {
-    fn: "newsroom_change_staff_role",
-    args: { p_staff_id: "staff-1", p_role_name: "Managing Editor" }
+    const dir = await service.getStaffOperationsDirectory();
+    assert.equal(dir.canManageStaff, true);
+
+    await service.changeStaffRole("staff-1", "Managing Editor");
+    assert.deepEqual(calls[1], {
+      fn: "newsroom_change_staff_role",
+      args: { p_staff_id: "staff-1", p_role_name: "Managing Editor" }
+    });
+
+    await service.updateStaffStatus("staff-1", "suspended");
+    assert.deepEqual(calls[2], {
+      fn: "newsroom_update_staff_status",
+      args: { p_staff_id: "staff-1", p_status: "suspended" }
+    });
+
+    const revoked = await service.revokeStaffSession("staff-1");
+    assert.equal(revoked, 2);
+
+    const inv = await service.createInvitation({
+      email: "test@example.com",
+      displayName: "Test User",
+      roleName: "Reporter / Journalist"
+    });
+    assert.equal(inv.id, "new-inv-1");
+    assert.equal(fetchCalls.length, 1);
+    assert.equal(fetchCalls[0].url, "https://healthtimes-staging.vercel.app/api/newsroom");
+    assert.equal(fetchCalls[0].init.method, "POST");
+    assert.equal(fetchCalls[0].init.credentials, "same-origin");
+    assert.equal(fetchCalls[0].init.headers.Authorization, "Bearer token-staff-1");
+    assert.equal(fetchCalls[0].init.headers["X-HTP-Client"], "staff-desk-bearer-v1");
+    assert.equal(calls.some((c) => c.fn === "newsroom_create_invitation"), false);
+
+    await service.cancelInvitation("new-inv-1");
+    assert.deepEqual(calls[4], {
+      fn: "newsroom_cancel_invitation",
+      args: { p_invitation_id: "new-inv-1" }
+    });
+
+    const bound = await service.bindStaffPublicAuthor("staff-1", "author-1");
+    assert.deepEqual(bound, {
+      staffProfileId: "staff-1",
+      publicAuthorId: "author-1",
+      previousAuthorId: null
+    });
+  } finally {
+    if (previousLocation === undefined) delete globalThis.location;
+    else globalThis.location = previousLocation;
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("createInvitation surfaces structured object error messages and fails closed off web origin", async () => {
+  const rpcCalls = [];
+  const service = createNewsroomStaffService({
+    auth: {
+      async getSession() {
+        return { data: { session: { access_token: "token-staff-2" } }, error: null };
+      }
+    },
+    async rpc(fn, args) {
+      rpcCalls.push({ fn, args });
+      return { data: null, error: null };
+    }
   });
 
-  await service.updateStaffStatus("staff-1", "suspended");
-  assert.deepEqual(calls[2], {
-    fn: "newsroom_update_staff_status",
-    args: { p_staff_id: "staff-1", p_status: "suspended" }
-  });
+  const previousLocation = globalThis.location;
+  const previousFetch = globalThis.fetch;
+  try {
+    globalThis.location = { origin: "https://healthtimes-staging.vercel.app" };
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          message: "Protected by Vercel Authentication",
+          error: { message: "Protected deployment", code: "401" }
+        }),
+        { status: 401, headers: { "content-type": "application/json" } }
+      );
 
-  const revoked = await service.revokeStaffSession("staff-1");
-  assert.equal(revoked, 2);
+    await assert.rejects(
+      () =>
+        service.createInvitation({
+          email: "reporter@example.com",
+          displayName: "Reporter",
+          roleName: "Reporter / Journalist"
+        }),
+      (err) => {
+        assert.equal(err.message, "Protected deployment");
+        assert.equal(err.message.includes("[object Object]"), false);
+        return true;
+      }
+    );
 
-  const inv = await service.createInvitation({
-    email: "test@example.com",
-    displayName: "Test User",
-    roleName: "Reporter / Journalist"
-  });
-  assert.equal(inv.id, "new-inv-1");
-
-  await service.cancelInvitation("new-inv-1");
-  assert.deepEqual(calls[5], {
-    fn: "newsroom_cancel_invitation",
-    args: { p_invitation_id: "new-inv-1" }
-  });
+    delete globalThis.location;
+    await assert.rejects(
+      () =>
+        service.createInvitation({
+          email: "reporter@example.com",
+          displayName: "Reporter",
+          roleName: "Reporter / Journalist"
+        }),
+      /protected Newsroom web Studio/
+    );
+    assert.equal(rpcCalls.length, 0);
+  } finally {
+    if (previousLocation === undefined) delete globalThis.location;
+    else globalThis.location = previousLocation;
+    globalThis.fetch = previousFetch;
+  }
 });
 
 test("Owner signup without a confirmed session returns verification-required and never bootstraps", async () => {

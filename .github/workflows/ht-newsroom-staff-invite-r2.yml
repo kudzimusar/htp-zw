@@ -6,8 +6,16 @@ on:
       - release/ht-mvp-2.0-final
     paths:
       - 'api/newsroom.js'
+      - 'apps/mobile/app/account-access.tsx'
+      - 'apps/mobile/src/domain/contracts.ts'
+      - 'apps/mobile/src/domain/models.ts'
+      - 'apps/mobile/src/growth/deepLinks.ts'
+      - 'apps/mobile/src/services/fixtures.ts'
       - 'apps/mobile/src/services/newsroom-staff.ts'
       - 'apps/mobile/src/ui/StudioStaffRolesDesk.tsx'
+      - 'apps/mobile/tests/ht-nr08-staff-operations.test.mjs'
+      - 'apps/mobile/tests/p0-deep-link-security.test.mjs'
+      - 'supabase/migrations/candidates/20261202010000_ht_nr_r2_staff_rbac_ceiling_and_lifecycle.sql'
       - 'tests/harness/ht-newsroom-staff-invitation-r2.test.cjs'
       - 'package.json'
       - '.github/workflows/ht-newsroom-staff-invite-r2.yml'
@@ -26,7 +34,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install native workspace dependencies
+        run: npm ci --prefix apps/mobile --no-audit --no-fund
       - name: Syntax check server handler
         run: node --check api/newsroom.js
       - name: Offline invitation authorization and delivery-contract regression
         run: npm run test:newsroom:invites
+      - name: Newsroom staff service and callback onboarding tests
+        run: |
+          npm --prefix apps/mobile run test:ht-nr08
+          node --test apps/mobile/tests/p0-deep-link-security.test.mjs
