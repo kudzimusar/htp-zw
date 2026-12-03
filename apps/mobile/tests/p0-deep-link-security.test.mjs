@@ -366,3 +366,64 @@ test("a provider error or a malformed callback never yields a session", async ()
   assert.equal((await auth.handleAuthCallback(CALLBACK + "&error=access_denied")).status, "blocked");
   assert.equal((await auth.handleAuthCallback("not a url")).status, "error");
 });
+
+test("staff invite and recovery fragments map to password setup without inferring owner activation", () => withWindow(fakeBrowser(ORIGIN + "/account-access"), () => {
+  const { parseAccountCallback } = parserFor("web", globalThis.window);
+  assert.deepEqual(
+    parseAccountCallback(ORIGIN + "/account-access#access_token=a&refresh_token=b&type=invite"),
+    { mode: "invite" }
+  );
+  assert.deepEqual(
+    parseAccountCallback(ORIGIN + "/account-access?mode=invite&code=x"),
+    { mode: "invite" }
+  );
+  assert.deepEqual(
+    parseAccountCallback(ORIGIN + "/account-access#access_token=a&refresh_token=b&type=recovery"),
+    { mode: "recovery" }
+  );
+  assert.deepEqual(
+    parseAccountCallback(ORIGIN + "/account-access#access_token=a&refresh_token=b&type=owner-activation"),
+    { mode: null }
+  );
+}));
+
+test("mounted account screen enters new-password mode for verified invite callbacks without owner bootstrap", () => withWindow(fakeBrowser(ORIGIN + "/account-access"), async () => {
+  const url = ORIGIN + "/account-access#access_token=a&refresh_token=b&type=invite";
+  const screen = mountAccount({ os: "web", browser: globalThis.window, initialUrl: url });
+  await flush();
+  assert.equal(screen.calls.callbacks.length, 1);
+  assert.equal(screen.calls.bootstraps, 0);
+  assert.equal(screen.states[0], "new-password");
+  screen.unmount();
+}));
+
+test("consumed, expired/error, and cross-origin invite callbacks fail closed without entering password setup", () => withWindow(fakeBrowser(ORIGIN + "/account-access"), async () => {
+  const { parseAccountCallback } = parserFor("web", globalThis.window);
+  assert.equal(
+    parseAccountCallback("https://evil.example/account-access#access_token=a&refresh_token=b&type=invite"),
+    null
+  );
+  assert.equal(parseAccountCallback("not-a-valid-invite-callback"), null);
+
+  const errorScreen = mountAccount({
+    os: "web",
+    browser: globalThis.window,
+    initialUrl: ORIGIN + "/account-access?mode=invite&error=access_denied",
+    callback: { status: "blocked", message: "Invite link expired or denied." }
+  });
+  await flush();
+  assert.equal(errorScreen.calls.callbacks.length, 1);
+  assert.equal(errorScreen.calls.bootstraps, 0);
+  assert.equal(errorScreen.states[0], "sign-in");
+  errorScreen.unmount();
+
+  const nativeUrl = "healthtimes://account-access?mode=invite&code=one-time-invite";
+  const nativeScreen = mountAccount({ os: "ios", initialUrl: nativeUrl });
+  await flush();
+  nativeScreen.linking.open(nativeUrl);
+  await flush();
+  assert.equal(nativeScreen.calls.callbacks.length, 1);
+  assert.equal(nativeScreen.calls.bootstraps, 0);
+  assert.equal(nativeScreen.states[0], "new-password");
+  nativeScreen.unmount();
+}));

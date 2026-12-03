@@ -110,8 +110,15 @@ function sameOrigin(req) {
   if (!origin) return true;
   try {
     const o = new URL(origin);
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
-    return o.host === host;
+    if (
+      o.protocol !== 'https:' &&
+      !(o.protocol === 'http:' && (o.hostname === 'localhost' || o.hostname === '127.0.0.1'))
+    ) {
+      return false;
+    }
+    const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').trim();
+    if (!rawHost || rawHost.includes(',') || /\s/.test(rawHost)) return false;
+    return o.host === rawHost;
   } catch {
     return false;
   }
@@ -565,14 +572,88 @@ function backendError(res, error) {
   return json(res, safeStatus, { ok: false, error: message });
 }
 
-async function inviteAuthUser(invitation, origin) {
+const EDITOR_MANAGED_ROLES = [
+  'Reporter / Journalist', 'Contributor', 'Copy Editor', 'Fact Checker',
+  'Section Editor', 'News Editor', 'Health / Science Editor',
+  'Multimedia Editor', 'Newsletter Editor', 'Social Editor'
+];
+
+const ROLE_ALIASES = {
+  admin: 'Publisher / Owner',
+  administrator: 'Publisher / Owner',
+  publisher: 'Publisher / Owner',
+  owner: 'Publisher / Owner',
+  'publisher / owner': 'Publisher / Owner',
+  'editor-in-chief': 'Editor-in-Chief',
+  'editor in chief': 'Editor-in-Chief',
+  'managing editor': 'Managing Editor',
+  'commercial / ops': 'Commercial Manager',
+  'commercial manager': 'Commercial Manager',
+  ops: 'Commercial Manager',
+  'finance manager': 'Finance Manager',
+  reporter: 'Reporter / Journalist',
+  journalist: 'Reporter / Journalist',
+  'reporter / journalist': 'Reporter / Journalist',
+  contributor: 'Contributor',
+  'copy editor': 'Copy Editor',
+  'fact checker': 'Fact Checker',
+  'section editor': 'Section Editor',
+  'news editor': 'News Editor',
+  'health / science editor': 'Health / Science Editor',
+  'multimedia editor': 'Multimedia Editor',
+  'newsletter editor': 'Newsletter Editor',
+  'social editor': 'Social Editor'
+};
+
+function normalizeRoleName(name) {
+  const cleaned = String(name || '').trim();
+  if (!cleaned) return '';
+  return ROLE_ALIASES[cleaned.toLowerCase()] || cleaned;
+}
+
+async function fetchTargetStaffRole(staffId, token) {
+  const rows = await rest(
+    'staff_profiles?id=eq.' + encodeURIComponent(staffId) + '&select=id,newsroom_roles(name)&limit=1',
+    token
+  );
+  if (!Array.isArray(rows) || !rows.length) {
+    return { found: false, roleName: '' };
+  }
+  const rel = rows[0]?.newsroom_roles;
+  const rawRole = Array.isArray(rel) ? rel[0]?.name : rel?.name;
+  return { found: true, roleName: normalizeRoleName(rawRole) };
+}
+
+function configuredAccountAccessRedirect(envName, errorMessage) {
+  // Never derive privileged Auth redirects from request Host headers.
+  const configured = String(process.env[envName] || '').trim();
+  let url;
+  try { url = new URL(configured); } catch { /* fail closed below */ }
+  if (!url || url.protocol !== 'https:' || url.pathname !== '/account-access' ||
+      url.username || url.password || url.hash) {
+    const error = new Error(errorMessage);
+    error.status = 503;
+    throw error;
+  }
+  const rawAllowlist = String(process.env.NEWSROOM_ALLOWED_REDIRECT_HOSTS || '').trim();
+  if (rawAllowlist) {
+    const allowedHosts = rawAllowlist.split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+    if (!allowedHosts.includes(url.hostname.toLowerCase())) {
+      const error = new Error(errorMessage);
+      error.status = 503;
+      throw error;
+    }
+  }
+  return url.toString();
+}
+
+async function inviteAuthUser(invitation, redirectTo) {
   const { url, service } = config();
   if (!url || !service) {
     const error = new Error('Staff invitation delivery is not configured on the staging server.');
     error.status = 503;
     throw error;
   }
-  const redirectTo = process.env.NEWSROOM_INVITE_REDIRECT_URL || `${origin}/newsroom.html`;
   return supabaseRequest('/auth/v1/invite?redirect_to=' + encodeURIComponent(redirectTo), {
     method: 'POST',
     service: true,
@@ -606,7 +687,17 @@ async function handle(req, res) {
   const action = String(body.action || url.searchParams.get('action') || (req.method === 'GET' ? 'bootstrap' : ''));
 
   if (!rateLimit(req, action)) return json(res, 429, { ok: false, error: 'Too many requests. Try again later.' });
-  if (req.method === 'POST' && !['login', 'recover', 'adoptSession'].includes(action) && !requireCsrf(req)) {
+  // The web Staff Desk sends same-origin requests so Vercel Deployment Protection (_vercel_jwt)
+  // passes at the edge, while bearerInvite authenticates exclusively via the explicit
+  // Authorization Bearer header (ignoring htp_nr_* Newsroom cookies). CSRF protection still
+  // applies unchanged to cookie-authenticated actions; bearer requests must be
+  // explicitly opted in and originate on the same first-party web host.
+  const bearerInvite = req.method === 'POST' && action === 'invite' &&
+    req.headers['x-htp-client'] === 'staff-desk-bearer-v1' &&
+    typeof req.headers.origin === 'string' && sameOrigin(req) &&
+    /^Bearer [A-Za-z0-9._-]+$/i.test(String(req.headers.authorization || ''));
+  if (req.method === 'POST' && !['login', 'recover', 'adoptSession'].includes(action) &&
+      !bearerInvite && !requireCsrf(req)) {
     return json(res, 403, { ok: false, error: 'Request integrity check failed.' });
   }
   if (req.method === 'POST' && ['login', 'recover', 'adoptSession'].includes(action) && !sameOrigin(req)) {
@@ -650,8 +741,10 @@ async function handle(req, res) {
     if (action === 'recover') {
       const email = String(body.email || '').trim().toLowerCase();
       if (!email) return json(res, 400, { ok: false, error: 'Staff email is required.' });
-      const origin = `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
-      const redirectTo = process.env.NEWSROOM_RECOVERY_REDIRECT_URL || `${origin}/newsroom.html`;
+      const redirectTo = configuredAccountAccessRedirect(
+        'NEWSROOM_RECOVERY_REDIRECT_URL',
+        'A trusted HTTPS /account-access recovery redirect must be configured.'
+      );
       await supabaseRequest('/auth/v1/recover?redirect_to=' + encodeURIComponent(redirectTo), {
         method: 'POST',
         body: { email }
@@ -659,7 +752,14 @@ async function handle(req, res) {
       return json(res, 200, { ok: true, message: 'If the account is eligible, a recovery email has been requested.' });
     }
 
-    const token = await accessToken(req, res);
+    const token = bearerInvite
+      ? String(req.headers.authorization).slice(7)
+      : await accessToken(req, res);
+    if (bearerInvite) {
+      // Verify the token with Supabase Auth; never trust client-supplied roles.
+      await supabaseRequest('/auth/v1/user', { token });
+      await registerAndContext(token, req);
+    }
 
     if (action === 'setPassword') {
       const password = String(body.password || '');
@@ -1061,24 +1161,114 @@ async function handle(req, res) {
     }
     if (action === 'invite') {
       if (!config().service) return json(res, 503, { ok: false, error: 'Staff invitation delivery is not configured on staging.' });
+      const redirectTo = configuredAccountAccessRedirect(
+        'NEWSROOM_INVITE_REDIRECT_URL',
+        'A trusted HTTPS /account-access invitation redirect must be configured.'
+      ); // Preflight before writing an invitation.
+      if (bearerInvite && req.headers.origin) {
+        let originUrl;
+        try { originUrl = new URL(req.headers.origin); } catch { originUrl = null; }
+        const redirectUrl = new URL(redirectTo);
+        if (!originUrl || originUrl.origin !== redirectUrl.origin) {
+          return json(res, 403, { ok: false, error: 'Origin does not match configured invitation host.' });
+        }
+      }
+      const context = await call('newsroom_current_context', {});
+      if (String(context?.status || '').toLowerCase() !== 'active' ||
+          !['Publisher / Owner', 'Editor-in-Chief'].includes(context?.role) ||
+          !Array.isArray(context?.capabilities) || !context.capabilities.includes('staff.invite')) {
+        return json(res, 403, { ok: false, error: 'Publisher/EIC staff-invitation authority required.' });
+      }
+      const targetRole = normalizeRoleName(body.role);
+      // Generic invitations must not create new Publishers; Editor-in-Chief
+      // invitation authority is limited to non-administrative editorial roles.
+      if (!targetRole || targetRole === 'Publisher / Owner' ||
+          (context.role === 'Editor-in-Chief' && !EDITOR_MANAGED_ROLES.includes(targetRole))) {
+        return json(res, 403, { ok: false, error: 'Target role requires separate Publisher authorization.' });
+      }
+      const email = String(body.email || '').trim().toLowerCase();
+      const displayName = String(body.displayName || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !displayName || displayName.length > 160) {
+        return json(res, 400, { ok: false, error: 'A valid individual email and display name are required.' });
+      }
       const invitation = await call('newsroom_create_invitation', {
-        p_email: body.email,
-        p_display_name: body.displayName,
-        p_role_name: body.role,
+        p_email: email,
+        p_display_name: displayName,
+        p_role_name: targetRole,
         p_desk: body.desk || null,
         p_country: body.country || null,
         p_assigned_editor_id: body.assignedEditorId || null
       });
-      const origin = `${req.headers['x-forwarded-proto'] || 'https'}://${req.headers['x-forwarded-host'] || req.headers.host}`;
-      await inviteAuthUser(invitation, origin);
-      return json(res, 200, { ok: true, invitation, delivery: 'requested' });
+      try {
+        await inviteAuthUser(invitation, redirectTo);
+      } catch (deliveryError) {
+        // An explicit provider rejection means there was no accepted send.
+        // Cancel through the existing audited RPC, rather than leave an open
+        // duplicate-blocking record. Network/5xx uncertainty requires manual
+        // reconciliation; never silently retry or cancel a possibly sent link.
+        if ([400, 401, 403, 404, 409, 422, 429].includes(Number(deliveryError?.status))) {
+          try {
+            await call('newsroom_cancel_invitation', { p_invitation_id: invitation.id });
+          } catch {
+            const error = new Error('Provider rejected invitation; audited cancellation requires reconciliation.');
+            error.status = 502;
+            throw error;
+          }
+        }
+        throw deliveryError;
+      }
+      return json(res, 200, {
+        ok: true, invitation, delivery: 'provider_accepted',
+        delivered: false, accepted: false, activated: false
+      });
     }
     if (action === 'changeRole') {
-      await call('newsroom_change_staff_role', { p_staff_id: body.staffId, p_role_name: body.role });
+      const staffId = String(body.staffId || '').trim();
+      const targetRole = normalizeRoleName(body.role);
+      if (!staffId || !targetRole) {
+        return json(res, 400, { ok: false, error: 'Staff id and target role are required.' });
+      }
+      const context = await call('newsroom_current_context', {});
+      const hasRoleCap = Array.isArray(context?.capabilities) &&
+        (context.capabilities.includes('staff.manage') || context.capabilities.includes('staff.change_role'));
+      if (String(context?.status || '').toLowerCase() !== 'active' ||
+          !['Publisher / Owner', 'Editor-in-Chief'].includes(context?.role) ||
+          !hasRoleCap) {
+        return json(res, 403, { ok: false, error: 'Publisher/EIC role-management authority required.' });
+      }
+      if (targetRole === 'Publisher / Owner') {
+        return json(res, 403, { ok: false, error: 'Target role requires separate Publisher authorization.' });
+      }
+      if (context.role !== 'Publisher / Owner') {
+        if (!EDITOR_MANAGED_ROLES.includes(targetRole)) {
+          return json(res, 403, { ok: false, error: 'Target role requires separate Publisher authorization.' });
+        }
+        const target = await fetchTargetStaffRole(staffId, token);
+        if (!target.found) return json(res, 404, { ok: false, error: 'Staff profile not found.' });
+        if (!EDITOR_MANAGED_ROLES.includes(target.roleName)) {
+          return json(res, 403, { ok: false, error: 'Target account requires separate Publisher authorization.' });
+        }
+      }
+      await call('newsroom_change_staff_role', { p_staff_id: staffId, p_role_name: targetRole });
       return json(res, 200, { ok: true });
     }
     if (action === 'revokeStaff') {
-      await call('newsroom_revoke_staff', { p_staff_id: body.staffId, p_status: body.status || 'revoked' });
+      const staffId = String(body.staffId || '').trim();
+      if (!staffId) return json(res, 400, { ok: false, error: 'Staff id is required.' });
+      const context = await call('newsroom_current_context', {});
+      const hasRevokeCap = Array.isArray(context?.capabilities) &&
+        (context.capabilities.includes('staff.manage') || context.capabilities.includes('staff.revoke'));
+      if (String(context?.status || '').toLowerCase() !== 'active' || !hasRevokeCap) {
+        return json(res, 403, { ok: false, error: 'Active staff revocation authority required.' });
+      }
+      if (context.role !== 'Publisher / Owner') {
+        const target = await fetchTargetStaffRole(staffId, token);
+        if (!target.found) return json(res, 404, { ok: false, error: 'Staff profile not found.' });
+        if (!EDITOR_MANAGED_ROLES.includes(target.roleName)) {
+          return json(res, 403, { ok: false, error: 'Target account requires separate Publisher authorization.' });
+        }
+      }
+      await call('newsroom_revoke_staff', { p_staff_id: staffId, p_status: body.status || 'revoked' });
       return json(res, 200, { ok: true });
     }
     if (action === 'revokeSession') {

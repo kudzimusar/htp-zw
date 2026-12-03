@@ -817,6 +817,9 @@ export const fixtureNewsroomStaffService: NewsroomStaffService = {
   async cancelInvitation() {
     throw new Error(FAIL_CLOSED_STAFF_MESSAGE);
   },
+  async bindStaffPublicAuthor() {
+    throw new Error(FAIL_CLOSED_STAFF_MESSAGE);
+  },
   async bootstrapOwner() {
     return { success: true, staffId: "fixture-owner", role: "Publisher / Owner" };
   },

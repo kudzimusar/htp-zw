@@ -13,6 +13,7 @@
     "migration:validate-provenance": "node scripts/migration/validate-provenance-readiness.js",
     "migration:reconcile-source": "node scripts/migration/reconcile-source-inventory.js",
     "migration:validate-source": "node scripts/migration/validate-source-package.js",
+    "test:newsroom:invites": "node --test tests/harness/ht-newsroom-staff-invitation-r2.test.cjs",
     "test:uat": "playwright test tests/phase12-canonical-uat.spec.js",
     "test:migration": "playwright test tests/migration",
     "test:uat:headed": "playwright test tests/phase12-canonical-uat.spec.js --headed",
