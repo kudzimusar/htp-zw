@@ -71,9 +71,23 @@ test("REM-06: anonymous reader receives friendly auth_required without invoking 
   assert.equal(rpcCalls, 0, "unauthenticated reader must not invoke authenticated RPC");
 
   const { discussionSignInPromptState } = loadTs("src/ui/ReaderDiscussionSignInPrompt.tsx", {
-    react: { useEffect() {}, useMemo: (fn) => fn(), useState: (v) => [v, () => {}] },
-    "react-native": { Pressable: {}, StyleSheet: { create: (x) => x }, Text: {}, View: {} },
-    "expo-router": { useRouter: () => ({ push() {} }) },
+    react: {
+      useCallback: (fn) => fn,
+      useEffect() {},
+      useMemo: (fn) => fn(),
+      useRef: (v) => ({ current: v }),
+      useState: (v) => [v, () => {}]
+    },
+    "react-native": {
+      AppState: { addEventListener: () => ({ remove() {} }) },
+      Pressable: {},
+      StyleSheet: { create: (x) => x },
+      Text: {},
+      View: {}
+    },
+    "expo-router": { usePathname: () => "/article/test", useRouter: () => ({ push() {} }) },
+    "../platform/config": { hasStagingConfig: false },
+    "../platform/supabase": { getStagingSupabaseClient: () => { throw new Error("not configured"); } },
     "../services": { services: {} },
     "../theme/AppearanceProvider": { useAppearance: () => ({ palette: {} }) },
     "../theme/tokens": { layout: { touchMin: 44 }, radius: { md: 8, sm: 4 }, spacing: { xs: 4, lg: 16, md: 12, sm: 8, xl: 24 } },
@@ -251,19 +265,27 @@ test("REM-08: articleStructuredData builds safe unique NewsArticle JSON-LD witho
 function createHookHarness() {
   const jsxFactory = (type, props) => ({ type, props: props || {} });
   const slots = new Map();
+  let activePaths = new Set();
   let currentPath = "root";
   let cursor = 0;
   let dirty = false;
+  let lastElement = null;
   const pendingEffects = [];
 
   const getStore = (path) => {
     let store = slots.get(path);
     if (!store) {
-      store = { states: [], memos: [], effects: [] };
+      store = { states: [], memos: [], refs: [], callbacks: [], effects: [] };
       slots.set(path, store);
     }
     return store;
   };
+
+  const depsChanged = (prevDeps, nextDeps) =>
+    !prevDeps ||
+    !nextDeps ||
+    nextDeps.length !== prevDeps.length ||
+    nextDeps.some((d, i) => !Object.is(d, prevDeps[i]));
 
   const hooks = {
     useState(initial) {
@@ -281,35 +303,51 @@ function createHookHarness() {
       };
       return [store.states[index], setState];
     },
+    useRef(initial) {
+      const store = getStore(currentPath);
+      const index = cursor++;
+      if (index >= store.refs.length) {
+        store.refs[index] = { current: initial };
+      }
+      return store.refs[index];
+    },
     useMemo(factory, deps) {
       const store = getStore(currentPath);
       const index = cursor++;
       const prev = store.memos[index];
-      const changed = !prev || !deps || deps.length !== prev.deps.length || deps.some((d, i) => !Object.is(d, prev.deps[i]));
-      if (changed) {
+      if (!prev || depsChanged(prev.deps, deps)) {
         store.memos[index] = { value: factory(), deps: deps ? [...deps] : [] };
       }
       return store.memos[index].value;
+    },
+    useCallback(fn, deps) {
+      const store = getStore(currentPath);
+      const index = cursor++;
+      const prev = store.callbacks[index];
+      if (!prev || depsChanged(prev.deps, deps)) {
+        store.callbacks[index] = { fn, deps: deps ? [...deps] : [] };
+      }
+      return store.callbacks[index].fn;
     },
     useEffect(effect, deps) {
       const store = getStore(currentPath);
       const index = cursor++;
       const prev = store.effects[index];
-      const changed = !prev || !deps || deps.length !== prev.deps.length || deps.some((d, i) => !Object.is(d, prev.deps[i]));
-      if (changed) {
+      if (!prev || depsChanged(prev.deps, deps)) {
         pendingEffects.push({ store, index, effect, deps: deps ? [...deps] : [] });
       }
     }
   };
 
-  function expand(node, path = "root") {
+  function expand(node, path = "root", nextActive) {
     if (node == null || typeof node === "boolean" || typeof node === "string" || typeof node === "number") {
       return node;
     }
     if (Array.isArray(node)) {
-      return node.map((child, i) => expand(child, path + "[" + i + "]"));
+      return node.map((child, i) => expand(child, path + "[" + i + "]", nextActive));
     }
     if (typeof node.type === "function") {
+      nextActive.add(path);
       const prevPath = currentPath;
       const prevCursor = cursor;
       currentPath = path;
@@ -317,32 +355,78 @@ function createHookHarness() {
       const rendered = node.type(node.props);
       currentPath = prevPath;
       cursor = prevCursor;
-      return expand(rendered, path + ">0");
+      return expand(rendered, path + ">0", nextActive);
     }
     const nextProps = { ...node.props };
     if ("children" in nextProps) {
-      nextProps.children = expand(nextProps.children, path + ".c");
+      nextProps.children = expand(nextProps.children, path + ".c", nextActive);
     }
     return { type: node.type, props: nextProps };
   }
 
-  async function renderAndSettle(element) {
+  function cleanupRemovedPaths(nextActive) {
+    for (const oldPath of activePaths) {
+      if (!nextActive.has(oldPath)) {
+        const store = slots.get(oldPath);
+        if (store) {
+          for (const item of store.effects) {
+            if (item?.cleanup) item.cleanup();
+          }
+          slots.delete(oldPath);
+        }
+      }
+    }
+    activePaths = nextActive;
+  }
+
+  function renderOnce(element) {
+    lastElement = element;
+    const nextActive = new Set();
+    const tree = expand(element, "root", nextActive);
+    cleanupRemovedPaths(nextActive);
+    return tree;
+  }
+
+  function flushEffects() {
+    const batch = pendingEffects.splice(0);
+    for (const item of batch) {
+      const prev = item.store.effects[item.index];
+      if (prev?.cleanup) prev.cleanup();
+      const cleanup = item.effect();
+      item.store.effects[item.index] = {
+        deps: item.deps,
+        cleanup: typeof cleanup === "function" ? cleanup : null
+      };
+    }
+  }
+
+  async function renderAndSettle(element = lastElement) {
     let tree = null;
-    for (let pass = 0; pass < 12; pass++) {
+    for (let pass = 0; pass < 16; pass++) {
       dirty = false;
       pendingEffects.length = 0;
-      tree = expand(element, "root");
-      const batch = pendingEffects.splice(0);
-      for (const item of batch) {
-        const prev = item.store.effects[item.index];
-        if (prev?.cleanup) prev.cleanup();
-        const cleanup = item.effect();
-        item.store.effects[item.index] = { deps: item.deps, cleanup: typeof cleanup === "function" ? cleanup : null };
-      }
+      tree = renderOnce(element);
+      flushEffects();
       await new Promise((resolve) => setTimeout(resolve, 0));
       if (!dirty) break;
     }
     return tree;
+  }
+
+  function snapshot(element = lastElement) {
+    return renderOnce(element);
+  }
+
+  function unmount() {
+    for (const store of slots.values()) {
+      for (const item of store.effects) {
+        if (item?.cleanup) item.cleanup();
+      }
+    }
+    slots.clear();
+    activePaths.clear();
+    pendingEffects.length = 0;
+    lastElement = null;
   }
 
   function flattenText(node, out = []) {
@@ -370,7 +454,7 @@ function createHookHarness() {
     return out;
   }
 
-  return { jsxFactory, hooks, renderAndSettle, flattenText, findNodes };
+  return { jsxFactory, hooks, renderAndSettle, snapshot, unmount, flattenText, findNodes };
 }
 
 test("F-02 rendered integration: anonymous, eligible, ineligible, expired/revoked, backend error, and non-canonical states coordinate cleanly", async () => {
@@ -417,6 +501,7 @@ test("F-02 rendered integration: anonymous, eligible, ineligible, expired/revoke
       Fragment: "Fragment"
     };
     const rn = {
+      AppState: { addEventListener: () => ({ remove() {} }) },
       Pressable: "Pressable",
       StyleSheet: { create: (x) => x },
       Text: "Text",
@@ -468,7 +553,14 @@ test("F-02 rendered integration: anonymous, eligible, ineligible, expired/revoke
           if (spec === "react/jsx-runtime") return jsxRuntime;
           if (spec === "react") return harness.hooks;
           if (spec === "react-native") return rn;
-          if (spec === "expo-router") return { useRouter: () => ({ push: (r) => pushedRoutes.push(r) }) };
+          if (spec === "expo-router") {
+            return {
+              usePathname: () => "/article/test",
+              useRouter: () => ({ push: (r) => pushedRoutes.push(r) })
+            };
+          }
+          if (spec === "../platform/config") return { hasStagingConfig: false };
+          if (spec === "../platform/supabase") return { getStagingSupabaseClient: () => currentClient };
           if (spec === "../services") return { services: { readerDiscussion: trackedService } };
           if (spec === "../theme/AppearanceProvider") return { useAppearance: () => ({ palette }) };
           if (spec === "../theme/tokens") return tokens;
@@ -582,4 +674,453 @@ test("F-02 rendered integration: anonymous, eligible, ineligible, expired/revoke
   const articleSrc = read("app/article/[id].tsx");
   assert.match(articleSrc, /<ReaderDiscussionSection canonicalStoryId=\{story\.canonicalStoryId\} Panel=\{ReaderDiscussionPanel\} \/>/);
   assert.doesNotMatch(articleSrc, /<ReaderDiscussionSignInPrompt\b/);
+});
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function createMountedDriver({ initialPath = "/article/story-a", stagingEnabled = true } = {}) {
+  const harness = createHookHarness();
+  const jsxRuntime = { jsx: harness.jsxFactory, jsxs: harness.jsxFactory, Fragment: "Fragment" };
+  const palette = {
+    border: "#ddd",
+    paper: "#fff",
+    paperMuted: "#f5f5f5",
+    ink: "#111",
+    inkMuted: "#555",
+    blue: "#0055aa"
+  };
+  const tokens = {
+    colors: { warning: "#b45309" },
+    layout: { touchMin: 44 },
+    radius: { md: 8, sm: 4 },
+    spacing: { xs: 4, lg: 16, md: 12, sm: 8, xl: 24 }
+  };
+
+  let currentPathname = initialPath;
+  let currentSession = null;
+  let eligibilityCalls = 0;
+  let rpcImpl = async () => ({ data: null, error: null });
+  let listPublicImpl = async () => [];
+  let authListeners = new Set();
+  let subscribeAuthCalls = 0;
+  let unsubscribeAuthCalls = 0;
+  let focusListeners = new Set();
+  let subscribeFocusCalls = 0;
+  let unsubscribeFocusCalls = 0;
+  const pushedRoutes = [];
+
+  const mockSupabaseClient = {
+    auth: {
+      getSession: async () => ({ data: { session: currentSession }, error: null }),
+      onAuthStateChange: (cb) => {
+        subscribeAuthCalls += 1;
+        authListeners.add(cb);
+        return {
+          data: {
+            subscription: {
+              unsubscribe: () => {
+                unsubscribeAuthCalls += 1;
+                authListeners.delete(cb);
+              }
+            }
+          }
+        };
+      }
+    },
+    rpc: async (name, args) => rpcImpl(name, args)
+  };
+
+  const commsOut = ts.transpileModule(read("src/services/communications.ts"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const commsMod = { exports: {} };
+  new Function("module", "exports", "require", commsOut)(commsMod, commsMod.exports, (spec) => {
+    if (spec === "../platform/supabase") return { getStagingSupabaseClient: () => mockSupabaseClient };
+    throw new Error("Unexpected comms require: " + spec);
+  });
+
+  const service = {
+    ...commsMod.exports.stagingReaderDiscussionService,
+    getEligibility: async (storyId) => {
+      eligibilityCalls += 1;
+      return commsMod.exports.stagingReaderDiscussionService.getEligibility(storyId);
+    },
+    listPublic: async (storyId) => listPublicImpl(storyId)
+  };
+
+  const rn = {
+    AppState: { addEventListener: () => ({ remove() {} }) },
+    Pressable: "Pressable",
+    StyleSheet: { create: (x) => x },
+    Text: "Text",
+    TextInput: "TextInput",
+    View: "View"
+  };
+
+  const loadUi = (relPath, extra = {}) => {
+    const out = ts.transpileModule(read(relPath), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX
+      }
+    }).outputText;
+    const mod = { exports: {} };
+    new Function("module", "exports", "require", out)(mod, mod.exports, (spec) => {
+      if (spec === "react/jsx-runtime") return jsxRuntime;
+      if (spec === "react") return harness.hooks;
+      if (spec === "react-native") return rn;
+      if (spec === "expo-router") {
+        return {
+          usePathname: () => currentPathname,
+          useRouter: () => ({ push: (r) => pushedRoutes.push(r) })
+        };
+      }
+      if (spec === "../platform/config") return { hasStagingConfig: stagingEnabled };
+      if (spec === "../platform/supabase") return { getStagingSupabaseClient: () => mockSupabaseClient };
+      if (spec === "../services") return { services: { readerDiscussion: service } };
+      if (spec === "../theme/AppearanceProvider") return { useAppearance: () => ({ palette }) };
+      if (spec === "../theme/tokens") return tokens;
+      if (Object.prototype.hasOwnProperty.call(extra, spec)) return extra[spec];
+      throw new Error("Unexpected UI require: " + spec);
+    });
+    return mod.exports;
+  };
+
+  const { ReaderDiscussionPanel } = loadUi("src/ui/ReaderDiscussion.tsx");
+  const { ReaderDiscussionSection } = loadUi("src/ui/ReaderDiscussionSignInPrompt.tsx", {
+    "./ReaderDiscussion": { ReaderDiscussionPanel }
+  });
+
+  const subscribeFocus = (cb) => {
+    subscribeFocusCalls += 1;
+    focusListeners.add(cb);
+    return () => {
+      unsubscribeFocusCalls += 1;
+      focusListeners.delete(cb);
+    };
+  };
+
+  const elementFor = (storyId) => ({
+    type: ReaderDiscussionSection,
+    props: {
+      canonicalStoryId: storyId,
+      discussionService: service,
+      Panel: ReaderDiscussionPanel,
+      subscribeFocus
+    }
+  });
+
+  const inspect = (tree) => {
+    const text = harness.flattenText(tree).join(" ");
+    const inputs = harness.findNodes(tree, (n) => n.type === "TextInput");
+    const pressables = harness.findNodes(tree, (n) => n.type === "Pressable");
+    return { tree, text, inputs, pressables };
+  };
+
+  return {
+    harness,
+    elementFor,
+    inspect,
+    mount: async (storyId = CANONICAL_STORY_ID) => inspect(await harness.renderAndSettle(elementFor(storyId))),
+    rerender: async (storyId = CANONICAL_STORY_ID) => inspect(await harness.renderAndSettle(elementFor(storyId))),
+    snapshot: (storyId = CANONICAL_STORY_ID) => inspect(harness.snapshot(elementFor(storyId))),
+    unmount: () => harness.unmount(),
+    setPathname: (nextPath) => {
+      currentPathname = nextPath;
+    },
+    setSession: (nextSession) => {
+      currentSession = nextSession;
+    },
+    setRpc: (fn) => {
+      rpcImpl = fn;
+    },
+    setListPublic: (fn) => {
+      listPublicImpl = fn;
+    },
+    emitAuth: (event, session) => {
+      currentSession = session;
+      for (const cb of [...authListeners]) cb(event, session);
+    },
+    emitFocus: () => {
+      for (const cb of [...focusListeners]) cb();
+    },
+    stats: () => ({
+      eligibilityCalls,
+      subscribeAuthCalls,
+      unsubscribeAuthCalls,
+      activeAuthListeners: authListeners.size,
+      subscribeFocusCalls,
+      unsubscribeFocusCalls,
+      activeFocusListeners: focusListeners.size,
+      pushedRoutes
+    })
+  };
+}
+
+test("F-02-R3 mounted transitions: anonymous <-> authenticated, expired session, immediate composer hiding, race protection, focus return, errors, and unmount cleanup", async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  const STORY_A = "11111111-2222-4333-8444-555555555555";
+  const STORY_B = "22222222-3333-4444-8555-666666666666";
+  const SAMPLE_COMMENTS = [
+    {
+      id: "c-1",
+      storyId: STORY_A,
+      parentCommentId: null,
+      displayName: "Dr Tendai Moyo",
+      body: "Public clinical update.",
+      edited: false,
+      createdAt: "2026-10-30T10:00:00Z"
+    }
+  ];
+
+  try {
+    // Scenarios 1, 2 & 4: Anonymous -> Authenticated -> Sign-out while composer is visible (synchronous unmount before async fetch completes)
+    {
+      const d = createMountedDriver();
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      const initial = await d.mount(STORY_A);
+      assert.match(initial.text, /Public clinical update\./);
+      assert.match(initial.text, /Sign in to join the discussion\./);
+      assert.equal(initial.inputs.length, 0);
+      assert.equal(d.stats().eligibilityCalls, 1);
+
+      // Emit INITIAL_SESSION on the same mounted instance -> must not re-query redundantly
+      d.emitAuth("INITIAL_SESSION", null);
+      await d.rerender(STORY_A);
+      assert.equal(d.stats().eligibilityCalls, 1);
+
+      // 1) Anonymous -> Authenticated while same component remains mounted
+      d.setRpc(async () => ({
+        data: { status: "allowed", reason: "active_member", profile_id: "prof-1", published_comment_count: 1 },
+        error: null
+      }));
+      d.emitAuth("SIGNED_IN", { user: { id: "u-1" } });
+      const signedIn = await d.rerender(STORY_A);
+      assert.match(signedIn.text, /Add a comment/);
+      assert.match(signedIn.text, /Submit/);
+      assert.doesNotMatch(signedIn.text, /Sign in to join the discussion\./);
+      assert.equal(signedIn.inputs.length, 1);
+
+      // 4) Sign-out while comment composer is visible -> composer disappears SYNCHRONOUSLY while listPublic is still pending!
+      const slowAnonComments = deferred();
+      d.setListPublic(() => slowAnonComments.promise);
+      d.emitAuth("SIGNED_OUT", null);
+      const immediate = d.snapshot(STORY_A);
+      assert.equal(immediate.inputs.length, 0, "composer TextInput must disappear immediately on sign-out");
+      assert.doesNotMatch(immediate.text, /Add a comment|Submit/);
+      assert.match(immediate.text, /Sign in to join the discussion\./);
+      assert.doesNotMatch(immediate.text, /Commenting is currently unavailable for this account or story\./);
+
+      // 2) After public comments settle, anonymous public reading is intact
+      slowAnonComments.resolve(SAMPLE_COMMENTS);
+      const afterSignOut = await d.rerender(STORY_A);
+      assert.match(afterSignOut.text, /Public clinical update\./);
+      assert.match(afterSignOut.text, /Sign in to join the discussion\./);
+      assert.equal(afterSignOut.inputs.length, 0);
+      d.unmount();
+    }
+
+    // Scenario 3: Eligible session -> expired/revoked session via focus / route return from /account-access
+    {
+      const d = createMountedDriver({ initialPath: "/article/story-a" });
+      d.setSession({ user: { id: "u-2" } });
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      d.setRpc(async () => ({
+        data: { status: "allowed", reason: "active_member", profile_id: "prof-2", published_comment_count: 1 },
+        error: null
+      }));
+      const mountedAuth = await d.mount(STORY_A);
+      assert.equal(mountedAuth.inputs.length, 1);
+
+      // Simulate returning from /account-access (or focus regain) after server session expiry/revocation
+      d.setPathname("/account-access");
+      await d.rerender(STORY_A);
+      d.setRpc(async () => ({
+        data: null,
+        error: { code: "42501", status: 401, message: "permission denied for function reader_comment_eligibility" }
+      }));
+      d.setPathname("/article/story-a");
+      const afterReturn = await d.rerender(STORY_A);
+      assert.equal(afterReturn.inputs.length, 0);
+      assert.match(afterReturn.text, /Public clinical update\./);
+      assert.match(afterReturn.text, /Sign in to join the discussion\./);
+      assert.doesNotMatch(afterReturn.text, /permission denied|reader_comment_eligibility/i);
+
+      // Also verify invalidated TOKEN_REFRESHED (session=null) transitions away from composer immediately
+      d.setRpc(async () => ({
+        data: { status: "allowed", reason: "active_member", profile_id: "prof-2", published_comment_count: 1 },
+        error: null
+      }));
+      d.emitAuth("SIGNED_IN", { user: { id: "u-2" } });
+      const reSigned = await d.rerender(STORY_A);
+      assert.equal(reSigned.inputs.length, 1);
+      d.emitAuth("TOKEN_REFRESHED", null);
+      const tokenGone = d.snapshot(STORY_A);
+      assert.equal(tokenGone.inputs.length, 0);
+      assert.match(tokenGone.text, /Sign in to join the discussion\./);
+      d.unmount();
+    }
+
+    // Scenario 5: Delayed old authenticated response arriving AFTER sign-out cannot restore composer
+    {
+      const d = createMountedDriver();
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      await d.mount(STORY_A);
+
+      const slowAuthCheck = deferred();
+      d.setRpc(() => slowAuthCheck.promise);
+      d.emitAuth("SIGNED_IN", { user: { id: "u-slow" } });
+
+      // User signs out while slow auth check is still pending
+      d.emitAuth("SIGNED_OUT", null);
+      await d.rerender(STORY_A);
+
+      // Now old slow authenticated response finally resolves as allowed -> MUST be ignored!
+      slowAuthCheck.resolve({
+        data: { status: "allowed", reason: "active_member", profile_id: "prof-slow", published_comment_count: 1 },
+        error: null
+      });
+      const finalState = await d.rerender(STORY_A);
+      assert.equal(finalState.inputs.length, 0, "stale authenticated response after sign-out must not restore composer");
+      assert.match(finalState.text, /Sign in to join the discussion\./);
+      d.unmount();
+    }
+
+    // Scenario 6: Delayed old anonymous response arriving AFTER sign-in cannot downgrade authenticated state
+    {
+      const d = createMountedDriver();
+      const slowAnonCheck = deferred();
+      let useSlow = true;
+      d.setSession({ user: { id: "u-race" } });
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      d.setRpc(async () => {
+        if (useSlow) {
+          useSlow = false;
+          return slowAnonCheck.promise;
+        }
+        return {
+          data: { status: "allowed", reason: "active_member", profile_id: "prof-fast", published_comment_count: 1 },
+          error: null
+        };
+      });
+
+      // Kick off initial mount without awaiting the slow eligibility check
+      d.harness.renderAndSettle(d.elementFor(STORY_A));
+      await new Promise((r) => setTimeout(r, 0));
+
+      // Sign-in happens and finishes quickly
+      d.emitAuth("SIGNED_IN", { user: { id: "u-fast" } });
+      const signedInState = await d.rerender(STORY_A);
+      assert.equal(signedInState.inputs.length, 1);
+
+      // Delayed old anonymous result arrives now -> MUST be ignored!
+      slowAnonCheck.resolve({
+        data: null,
+        error: { code: "42501", status: 401, message: "JWT expired" }
+      });
+      const finalState = await d.rerender(STORY_A);
+      assert.equal(finalState.inputs.length, 1, "delayed anonymous result must not hide newer authenticated composer");
+      assert.doesNotMatch(finalState.text, /Sign in to join the discussion\./);
+      d.unmount();
+    }
+
+    // Scenario 7: Rapid story/session transitions drop stale Story A responses and keep final Story B state
+    {
+      const d = createMountedDriver();
+      const storyAList = deferred();
+      d.setListPublic(async (storyId) => {
+        if (storyId === STORY_A) return storyAList.promise;
+        return [
+          {
+            id: "c-b",
+            storyId: STORY_B,
+            parentCommentId: null,
+            displayName: "Chipo Ndlovu",
+            body: "Story B public observation.",
+            edited: false,
+            createdAt: "2026-10-30T11:00:00Z"
+          }
+        ];
+      });
+      d.harness.renderAndSettle(d.elementFor(STORY_A));
+      await new Promise((r) => setTimeout(r, 0));
+
+      // Rapidly switch to Story B + flip auth to signed-in -> signed-out
+      await d.rerender(STORY_B);
+      d.setRpc(async () => ({
+        data: { status: "allowed", reason: "active_member", profile_id: "prof-b", published_comment_count: 1 },
+        error: null
+      }));
+      d.emitAuth("SIGNED_IN", { user: { id: "u-b" } });
+      d.emitAuth("SIGNED_OUT", null);
+
+      // Late Story A public comments resolve after Story B became active
+      storyAList.resolve(SAMPLE_COMMENTS);
+      const finalB = await d.rerender(STORY_B);
+      assert.match(finalB.text, /Story B public observation\./);
+      assert.doesNotMatch(finalB.text, /Public clinical update\./);
+      assert.equal(finalB.inputs.length, 0);
+      d.unmount();
+    }
+
+    // Scenario 8: Unexpected backend error on mounted focus refresh hides composer safely with zero SQL leak
+    {
+      const d = createMountedDriver();
+      d.setSession({ user: { id: "u-err" } });
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      d.setRpc(async () => ({
+        data: { status: "allowed", reason: "active_member", profile_id: "prof-err", published_comment_count: 1 },
+        error: null
+      }));
+      const okState = await d.mount(STORY_A);
+      assert.equal(okState.inputs.length, 1);
+
+      d.setRpc(async () => ({
+        data: null,
+        error: { code: "XX000", status: 500, message: "internal relation reader_comment_eligibility failure" }
+      }));
+      d.emitFocus();
+      const errState = await d.rerender(STORY_A);
+      assert.equal(errState.inputs.length, 0);
+      assert.match(errState.text, /Discussion is temporarily unavailable\./);
+      assert.doesNotMatch(errState.text, /reader_comment_eligibility|internal relation/i);
+      d.unmount();
+    }
+
+    // Scenario 9: Unmount unsubscribes auth + focus listeners once cleanly and ignores late async settlements
+    {
+      const d = createMountedDriver();
+      const pendingList = deferred();
+      d.setListPublic(() => pendingList.promise);
+      await d.mount(STORY_A);
+      const beforeUnmount = d.stats();
+      assert.equal(beforeUnmount.subscribeAuthCalls, 1);
+      assert.equal(beforeUnmount.subscribeFocusCalls, 1);
+      assert.equal(beforeUnmount.activeAuthListeners, 1);
+      assert.equal(beforeUnmount.activeFocusListeners, 1);
+
+      d.unmount();
+      const afterUnmount = d.stats();
+      assert.equal(afterUnmount.unsubscribeAuthCalls, 1);
+      assert.equal(afterUnmount.unsubscribeFocusCalls, 1);
+      assert.equal(afterUnmount.activeAuthListeners, 0);
+      assert.equal(afterUnmount.activeFocusListeners, 0);
+
+      // Resolve pending public comments AFTER unmount -> must not throw or leak
+      pendingList.resolve(SAMPLE_COMMENTS);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  } finally {
+    console.warn = originalWarn;
+  }
 });

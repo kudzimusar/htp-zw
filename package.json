@@ -34,7 +34,9 @@
     "test:phase4:browser": "playwright test tests/migration/ag07-phase4-browser.spec.js",
     "verify:phase4:http": "node scripts/web/phase4-live-http-check.js",
     "test:legacy:public-ui": "playwright test tests/uat.spec.js tests/reader.spec.js tests/mobile-quality.spec.js",
-    "test:phase12:dual-serving": "playwright test tests/migration/ag07-phase12-dual-serving.spec.js"
+    "test:phase12:dual-serving": "playwright test tests/migration/ag07-phase12-dual-serving.spec.js",
+    "test:web:edge": "node --test tests/g5-web-edge.test.mjs",
+    "test:reader:polish": "npm --prefix apps/mobile run test:reader-polish"
   },
   "devDependencies": {
     "@playwright/test": "1.55.0",

@@ -612,21 +612,71 @@ test('F-01 pre-JS initial HTML: incomplete source-* / missing / premium /article
 
 test('F-01 pre-JS initial HTML: real exported article shell preserves CSP scripts and emits single NewsArticle JSON-LD', withRuntime(async () => {
   const generatedArticle = path.join(root, 'lib/generated/article-shell.js');
+  const generatedReader = path.join(root, 'lib/generated/reader-shell.js');
   const articleFallback = path.join(root, 'apps/mobile/dist/article/fallback.html');
-  const shell = fs.existsSync(generatedArticle)
-    ? require(generatedArticle)
-    : (fs.existsSync(articleFallback) ? fs.readFileSync(articleFallback, 'utf8') : FIXTURE_SHELL);
-  internals.setShellLoader(() => shell);
+  const requireGenerated = process.env.HT_REQUIRE_GENERATED_ARTICLE_SHELL === '1';
+  if (requireGenerated) {
+    assert.ok(
+      fs.existsSync(generatedArticle),
+      'MISSING_GENERATED_ARTICLE_SHELL: run "npm run build:phase4:web" before executing required pre-JS edge CI'
+    );
+    assert.ok(
+      fs.existsSync(generatedReader),
+      'MISSING_GENERATED_READER_SHELL: run "npm run build:phase4:web" before executing required pre-JS edge CI'
+    );
+  }
+  const hasGenerated = fs.existsSync(generatedArticle);
+  const savedArticleFile = process.env.HEALTHTIMES_ARTICLE_SHELL_FILE;
+  const savedPageFile = process.env.HEALTHTIMES_PAGE_SHELL_FILE;
+  let shell;
+  if (requireGenerated || hasGenerated) {
+    delete require.cache[generatedArticle];
+    delete require.cache[generatedReader];
+    shell = require(generatedArticle);
+    internals.setShellLoader(null);
+    delete process.env.HEALTHTIMES_ARTICLE_SHELL_FILE;
+    delete process.env.HEALTHTIMES_PAGE_SHELL_FILE;
+  } else {
+    shell = fs.existsSync(articleFallback) ? fs.readFileSync(articleFallback, 'utf8') : FIXTURE_SHELL;
+    internals.setShellLoader(() => shell);
+  }
   const backend = stubBackend({
-    ag05_resolve_public_path: () => ({ json: { resolution: 'preserved_direct', http_status: 200 } }),
-    ag05_public_story_document: () => ({ json: STORY_DOC })
+    ag05_resolve_public_path: ({ p_path }) => p_path === '/cholera-response-update/'
+      ? { json: { resolution: 'preserved_direct', http_status: 200 } }
+      : { json: { resolution: 'explicit_404_exception', http_status: 404 } },
+    ag05_public_story_document: ({ p_path }) => p_path === '/cholera-response-update/'
+      ? {
+          json: {
+            ...STORY_DOC,
+            modified_at: '2026-10-30T09:15:00Z',
+            author: { name: 'Michael Gwarisa', slug: 'michael-gwarisa' },
+            featured_source_url: 'https://healthtimes-media.pages.dev/wordpress/2026/10/cholera.jpg'
+          }
+        }
+      : { json: null }
   });
   try {
     const res = await invoke(pageUrl('/article/cholera-response-update'));
     assert.equal(res.status, 200);
+    if (requireGenerated || hasGenerated) {
+      assert.equal(res.headers['x-htp-shell'], 'bundled', 'must serve the build-generated article-shell module');
+    }
     assert.deepEqual(inlineScripts(res.body), inlineScripts(shell));
     assert.equal((res.body.match(/<title/g) || []).length, 1);
-    assert.equal(extractJsonLdGraphs(res.body).length, 1);
-  } finally { backend.restore(); }
+    const graphs = extractJsonLdGraphs(res.body);
+    assert.equal(graphs.length, 1);
+    const newsArticle = graphs[0]['@graph'].find(n => n['@type'] === 'NewsArticle');
+    assert.ok(newsArticle);
+    assert.equal(newsArticle.mainEntityOfPage['@id'], 'https://healthtimes.co.zw/cholera-response-update/');
+    assert.equal(newsArticle.publisher['@id'], 'https://healthtimes.co.zw/#organization');
+    assert.equal(newsArticle.datePublished, '2026-10-30T08:00:00Z');
+    assert.deepEqual(newsArticle.image, ['https://healthtimes-media.pages.dev/wordpress/2026/10/cholera.jpg']);
+  } finally {
+    backend.restore();
+    if (savedArticleFile === undefined) delete process.env.HEALTHTIMES_ARTICLE_SHELL_FILE;
+    else process.env.HEALTHTIMES_ARTICLE_SHELL_FILE = savedArticleFile;
+    if (savedPageFile === undefined) delete process.env.HEALTHTIMES_PAGE_SHELL_FILE;
+    else process.env.HEALTHTIMES_PAGE_SHELL_FILE = savedPageFile;
+  }
 }));
 
