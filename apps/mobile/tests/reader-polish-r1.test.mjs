@@ -686,7 +686,11 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function createMountedDriver({ initialPath = "/article/story-a", stagingEnabled = true } = {}) {
+function createMountedDriver({
+  initialPath = "/article/story-a",
+  stagingEnabled = true,
+  useRealFocusSubscriber = false
+} = {}) {
   const harness = createHookHarness();
   const jsxRuntime = { jsx: harness.jsxFactory, jsxs: harness.jsxFactory, Fragment: "Fragment" };
   const palette = {
@@ -715,6 +719,7 @@ function createMountedDriver({ initialPath = "/article/story-a", stagingEnabled 
   let focusListeners = new Set();
   let subscribeFocusCalls = 0;
   let unsubscribeFocusCalls = 0;
+  const appStateListeners = new Set();
   const pushedRoutes = [];
 
   const mockSupabaseClient = {
@@ -757,7 +762,16 @@ function createMountedDriver({ initialPath = "/article/story-a", stagingEnabled 
   };
 
   const rn = {
-    AppState: { addEventListener: () => ({ remove() {} }) },
+    AppState: {
+      addEventListener: (type, cb) => {
+        if (type === "change") appStateListeners.add(cb);
+        return {
+          remove() {
+            appStateListeners.delete(cb);
+          }
+        };
+      }
+    },
     Pressable: "Pressable",
     StyleSheet: { create: (x) => x },
     Text: "Text",
@@ -796,18 +810,27 @@ function createMountedDriver({ initialPath = "/article/story-a", stagingEnabled 
   };
 
   const { ReaderDiscussionPanel } = loadUi("src/ui/ReaderDiscussion.tsx");
-  const { ReaderDiscussionSection } = loadUi("src/ui/ReaderDiscussionSignInPrompt.tsx", {
+  const { ReaderDiscussionSection, subscribeReaderFocus } = loadUi("src/ui/ReaderDiscussionSignInPrompt.tsx", {
     "./ReaderDiscussion": { ReaderDiscussionPanel }
   });
 
-  const subscribeFocus = (cb) => {
-    subscribeFocusCalls += 1;
-    focusListeners.add(cb);
-    return () => {
-      unsubscribeFocusCalls += 1;
-      focusListeners.delete(cb);
-    };
-  };
+  const subscribeFocus = useRealFocusSubscriber
+    ? (cb) => {
+        subscribeFocusCalls += 1;
+        const off = subscribeReaderFocus(cb);
+        return () => {
+          unsubscribeFocusCalls += 1;
+          off();
+        };
+      }
+    : (cb) => {
+        subscribeFocusCalls += 1;
+        focusListeners.add(cb);
+        return () => {
+          unsubscribeFocusCalls += 1;
+          focusListeners.delete(cb);
+        };
+      };
 
   const elementFor = (storyId) => ({
     type: ReaderDiscussionSection,
@@ -853,6 +876,9 @@ function createMountedDriver({ initialPath = "/article/story-a", stagingEnabled 
     emitFocus: () => {
       for (const cb of [...focusListeners]) cb();
     },
+    emitAppState: (nextState) => {
+      for (const cb of [...appStateListeners]) cb(nextState);
+    },
     stats: () => ({
       eligibilityCalls,
       subscribeAuthCalls,
@@ -861,6 +887,7 @@ function createMountedDriver({ initialPath = "/article/story-a", stagingEnabled 
       subscribeFocusCalls,
       unsubscribeFocusCalls,
       activeFocusListeners: focusListeners.size,
+      activeAppStateListeners: appStateListeners.size,
       pushedRoutes
     })
   };
@@ -1119,6 +1146,409 @@ test("F-02-R3 mounted transitions: anonymous <-> authenticated, expired session,
       // Resolve pending public comments AFTER unmount -> must not throw or leak
       pendingList.resolve(SAMPLE_COMMENTS);
       await new Promise((r) => setTimeout(r, 0));
+    }
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("F-02-R5 pending revalidation fail-closed: unmounts stale write controls while authenticated eligibility is uncertain across all 11 mounted scenarios", async () => {
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  const STORY_A = "11111111-2222-4333-8444-555555555555";
+  const STORY_B = "22222222-3333-4444-8555-666666666666";
+  const ALLOWED_RPC = {
+    data: { status: "allowed", reason: "active_member", profile_id: "prof-r5", published_comment_count: 1 },
+    error: null
+  };
+  const SAMPLE_COMMENTS = [
+    {
+      id: "c-r5-1",
+      storyId: STORY_A,
+      parentCommentId: null,
+      displayName: "Dr Tendai Moyo",
+      body: "Public clinical update.",
+      edited: false,
+      createdAt: "2026-10-30T10:00:00Z"
+    }
+  ];
+
+  const assertPendingCheckingWithoutComposer = (view, label) => {
+    assert.equal(view.inputs.length, 0, `${label}: stale TextInput composer must unmount synchronously while eligibility is pending`);
+    assert.doesNotMatch(view.text, /Add a comment|Submit/, `${label}: authenticated write controls must be hidden during pending revalidation`);
+    assert.doesNotMatch(view.text, /Sign in to join the discussion\./, `${label}: must not flash anonymous sign-in CTA during pending revalidation`);
+    assert.match(view.text, /Loading discussion…/, `${label}: must display truthful checking state`);
+  };
+
+  try {
+    // Scenarios 1 & 5: Authenticated -> focus refresh hides composer synchronously before resolution -> valid response restores composer
+    {
+      const d = createMountedDriver();
+      d.setSession({ user: { id: "u-r5-focus" } });
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      d.setRpc(async () => ALLOWED_RPC);
+      const mounted = await d.mount(STORY_A);
+      assert.equal(mounted.inputs.length, 1);
+
+      const pendingFocus = deferred();
+      d.setRpc(() => pendingFocus.promise);
+      d.emitFocus();
+
+      const pendingView = d.snapshot(STORY_A);
+      assertPendingCheckingWithoutComposer(pendingView, "1-focus-refresh");
+
+      pendingFocus.resolve(ALLOWED_RPC);
+      const restored = await d.rerender(STORY_A);
+      assert.equal(restored.inputs.length, 1, "5-valid-eligible: composer restores after verified eligible response");
+      assert.match(restored.text, /Add a comment/);
+      d.unmount();
+    }
+
+    // Scenario 2: Authenticated -> real visibilitychange (document.visibilityState -> "visible") via subscribeReaderFocus hides composer while pending
+    {
+      const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, "window");
+      const hadDocument = Object.prototype.hasOwnProperty.call(globalThis, "document");
+      const prevWindow = globalThis.window;
+      const prevDocument = globalThis.document;
+      const winListeners = new Map();
+      const docListeners = new Map();
+
+      globalThis.window = {
+        addEventListener(type, fn) {
+          if (!winListeners.has(type)) winListeners.set(type, new Set());
+          winListeners.get(type).add(fn);
+        },
+        removeEventListener(type, fn) {
+          winListeners.get(type)?.delete(fn);
+        }
+      };
+      globalThis.document = {
+        visibilityState: "hidden",
+        addEventListener(type, fn) {
+          if (!docListeners.has(type)) docListeners.set(type, new Set());
+          docListeners.get(type).add(fn);
+        },
+        removeEventListener(type, fn) {
+          docListeners.get(type)?.delete(fn);
+        }
+      };
+
+      try {
+        const d = createMountedDriver({ useRealFocusSubscriber: true });
+        d.setSession({ user: { id: "u-r5-vis" } });
+        d.setListPublic(async () => SAMPLE_COMMENTS);
+        d.setRpc(async () => ALLOWED_RPC);
+        const mounted = await d.mount(STORY_A);
+        assert.equal(mounted.inputs.length, 1);
+        const callsBefore = d.stats().eligibilityCalls;
+
+        // Visibility change while still hidden must not trigger revalidation
+        for (const fn of docListeners.get("visibilitychange") || []) fn();
+        assert.equal(d.stats().eligibilityCalls, callsBefore);
+        assert.equal(d.snapshot(STORY_A).inputs.length, 1);
+
+        // Now tab becomes visible while eligibility RPC is deferred
+        const pendingVis = deferred();
+        d.setRpc(() => pendingVis.promise);
+        globalThis.document.visibilityState = "visible";
+        for (const fn of docListeners.get("visibilitychange") || []) fn();
+
+        const pendingView = d.snapshot(STORY_A);
+        assertPendingCheckingWithoutComposer(pendingView, "2-visibilitychange");
+
+        pendingVis.resolve(ALLOWED_RPC);
+        const restored = await d.rerender(STORY_A);
+        assert.equal(restored.inputs.length, 1);
+        d.unmount();
+        assert.equal(winListeners.get("focus")?.size ?? 0, 0);
+        assert.equal(docListeners.get("visibilitychange")?.size ?? 0, 0);
+      } finally {
+        if (hadWindow) globalThis.window = prevWindow;
+        else delete globalThis.window;
+        if (hadDocument) globalThis.document = prevDocument;
+        else delete globalThis.document;
+      }
+
+      // Scenario 2b: Native foreground return (AppState "active") via subscribeReaderFocus also hides composer while pending
+      {
+        const d = createMountedDriver({ useRealFocusSubscriber: true });
+        d.setSession({ user: { id: "u-r5-appstate" } });
+        d.setListPublic(async () => SAMPLE_COMMENTS);
+        d.setRpc(async () => ALLOWED_RPC);
+        const mounted = await d.mount(STORY_A);
+        assert.equal(mounted.inputs.length, 1);
+        assert.equal(d.stats().activeAppStateListeners, 1);
+
+        const callsBefore = d.stats().eligibilityCalls;
+        d.emitAppState("background");
+        assert.equal(d.stats().eligibilityCalls, callsBefore);
+        assert.equal(d.snapshot(STORY_A).inputs.length, 1);
+
+        const pendingForeground = deferred();
+        d.setRpc(() => pendingForeground.promise);
+        d.emitAppState("active");
+        assertPendingCheckingWithoutComposer(d.snapshot(STORY_A), "2b-native-foreground");
+
+        pendingForeground.resolve(ALLOWED_RPC);
+        const restored = await d.rerender(STORY_A);
+        assert.equal(restored.inputs.length, 1);
+        d.unmount();
+        assert.equal(d.stats().activeAppStateListeners, 0);
+      }
+    }
+
+    // Scenario 3 & 6 (401/403): Authenticated -> route return from /account-access hides composer while pending -> 403/401 keeps hidden with single CTA
+    for (const status of [401, 403]) {
+      const d = createMountedDriver({ initialPath: "/article/story-a" });
+      d.setSession({ user: { id: `u-r5-route-${status}` } });
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      d.setRpc(async () => ALLOWED_RPC);
+      const mounted = await d.mount(STORY_A);
+      assert.equal(mounted.inputs.length, 1);
+
+      d.setPathname("/account-access");
+      await d.rerender(STORY_A);
+
+      const pendingRoute = deferred();
+      d.setRpc(() => pendingRoute.promise);
+      d.setPathname("/article/story-a");
+      const pendingView = await d.rerender(STORY_A);
+      assertPendingCheckingWithoutComposer(pendingView, `3-route-return-${status}`);
+
+      pendingRoute.resolve({
+        data: null,
+        error: { code: "42501", status, message: "permission denied for function reader_comment_eligibility" }
+      });
+      const revoked = await d.rerender(STORY_A);
+      assert.equal(revoked.inputs.length, 0, `6-revoked-${status}: composer must remain hidden`);
+      assert.match(revoked.text, /Public clinical update\./);
+      assert.match(revoked.text, /Sign in to join the discussion\./);
+      assert.doesNotMatch(revoked.text, /permission denied|reader_comment_eligibility/i);
+      d.unmount();
+    }
+
+    // Scenario 4 & 7: Token refresh hides composer while pending -> network/server error shows sanitized unavailable notice without write controls
+    {
+      const d = createMountedDriver();
+      d.setSession({ user: { id: "u-r5-token" } });
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      d.setRpc(async () => ALLOWED_RPC);
+      const mounted = await d.mount(STORY_A);
+      assert.equal(mounted.inputs.length, 1);
+
+      const pendingToken = deferred();
+      d.setRpc(() => pendingToken.promise);
+      d.emitAuth("TOKEN_REFRESHED", { user: { id: "u-r5-token" } });
+
+      const pendingView = d.snapshot(STORY_A);
+      assertPendingCheckingWithoutComposer(pendingView, "4-token-refresh");
+
+      pendingToken.reject(new Error("ECONNRESET internal relation reader_comment_eligibility"));
+      const errored = await d.rerender(STORY_A);
+      assert.equal(errored.inputs.length, 0, "7a-network-error: no write controls allowed after error");
+      assert.match(errored.text, /Discussion is temporarily unavailable\./);
+      assert.doesNotMatch(errored.text, /ECONNRESET|reader_comment_eligibility|Sign in to join the discussion\./i);
+
+      // Recover via focus refresh -> eligible, then verify HTTP 500 server error path similarly fails closed cleanly
+      d.setRpc(async () => ALLOWED_RPC);
+      d.emitFocus();
+      const recovered = await d.rerender(STORY_A);
+      assert.equal(recovered.inputs.length, 1);
+
+      const pending500 = deferred();
+      d.setRpc(() => pending500.promise);
+      d.emitAuth("TOKEN_REFRESHED", { user: { id: "u-r5-token" } });
+      assertPendingCheckingWithoutComposer(d.snapshot(STORY_A), "4b-token-refresh-before-500");
+
+      pending500.resolve({
+        data: null,
+        error: { code: "XX000", status: 500, message: "internal relation reader_comment_eligibility failure" }
+      });
+      const serverErrored = await d.rerender(STORY_A);
+      assert.equal(serverErrored.inputs.length, 0, "7b-server-500: no write controls allowed after server error");
+      assert.match(serverErrored.text, /Discussion is temporarily unavailable\./);
+      assert.doesNotMatch(serverErrored.text, /reader_comment_eligibility|internal relation|Sign in to join the discussion\./i);
+      d.unmount();
+    }
+
+    // Scenario 8: Two concurrent refreshes — old response cannot restore stale permission (neither over newer denial nor while newer check is pending)
+    {
+      const d = createMountedDriver();
+      d.setSession({ user: { id: "u-r5-concurrent" } });
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      d.setRpc(async () => ALLOWED_RPC);
+      const mounted = await d.mount(STORY_A);
+      assert.equal(mounted.inputs.length, 1);
+
+      // Start first pending refresh (focus)
+      const refresh1 = deferred();
+      d.setRpc(() => refresh1.promise);
+      d.emitFocus();
+      assertPendingCheckingWithoutComposer(d.snapshot(STORY_A), "8a-concurrent-first");
+
+      // Trigger second concurrent forced refresh (TOKEN_REFRESHED) before refresh1 resolves
+      const refresh2 = deferred();
+      d.setRpc(() => refresh2.promise);
+      d.emitAuth("TOKEN_REFRESHED", { user: { id: "u-r5-concurrent" } });
+      assertPendingCheckingWithoutComposer(d.snapshot(STORY_A), "8b-concurrent-second");
+
+      // Newer refresh2 settles as 401/revoked first -> old refresh1 later resolves as allowed -> MUST NOT restore composer
+      refresh2.resolve({
+        data: null,
+        error: { code: "42501", status: 401, message: "JWT expired" }
+      });
+      const afterNewerDenial = await d.rerender(STORY_A);
+      assert.equal(afterNewerDenial.inputs.length, 0);
+      assert.match(afterNewerDenial.text, /Sign in to join the discussion\./);
+
+      refresh1.resolve(ALLOWED_RPC);
+      const afterStaleAllow = await d.rerender(STORY_A);
+      assert.equal(afterStaleAllow.inputs.length, 0, "8-concurrent: older allowed response must never restore stale permission");
+      assert.match(afterStaleAllow.text, /Sign in to join the discussion\./);
+      d.unmount();
+    }
+
+    // Scenario 8b: Older concurrent refresh resolves allowed BEFORE newer refresh settles -> still hidden while newer is pending
+    {
+      const d = createMountedDriver();
+      d.setSession({ user: { id: "u-r5-concurrent-order2" } });
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      d.setRpc(async () => ALLOWED_RPC);
+      await d.mount(STORY_A);
+
+      const refresh1 = deferred();
+      d.setRpc(() => refresh1.promise);
+      d.emitFocus();
+
+      const refresh2 = deferred();
+      d.setRpc(() => refresh2.promise);
+      d.emitAuth("TOKEN_REFRESHED", { user: { id: "u-r5-concurrent-order2" } });
+
+      refresh1.resolve(ALLOWED_RPC);
+      const whileNewerPending = await d.rerender(STORY_A);
+      assertPendingCheckingWithoutComposer(whileNewerPending, "8c-stale-early-allow-while-newer-pending");
+
+      refresh2.resolve({
+        data: null,
+        error: { code: "42501", status: 403, message: "Forbidden" }
+      });
+      const finalDenied = await d.rerender(STORY_A);
+      assert.equal(finalDenied.inputs.length, 0);
+      assert.match(finalDenied.text, /Sign in to join the discussion\./);
+      d.unmount();
+    }
+
+    // Scenario 9: Sign-out during pending revalidation transitions immediately to read-only anonymous panel and ignores late resolve
+    {
+      const d = createMountedDriver();
+      d.setSession({ user: { id: "u-r5-signout" } });
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      d.setRpc(async () => ALLOWED_RPC);
+      const mounted = await d.mount(STORY_A);
+      assert.equal(mounted.inputs.length, 1);
+
+      const pendingCheck = deferred();
+      d.setRpc(() => pendingCheck.promise);
+      d.emitFocus();
+      assertPendingCheckingWithoutComposer(d.snapshot(STORY_A), "9-pre-signout-pending");
+
+      const pendingList = deferred();
+      d.setListPublic(() => pendingList.promise);
+      d.emitAuth("SIGNED_OUT", null);
+      const immediateSignOut = d.snapshot(STORY_A);
+      assert.equal(immediateSignOut.inputs.length, 0);
+      assert.match(immediateSignOut.text, /Sign in to join the discussion\./);
+
+      pendingCheck.resolve(ALLOWED_RPC);
+      pendingList.resolve(SAMPLE_COMMENTS);
+      const finalAnon = await d.rerender(STORY_A);
+      assert.equal(finalAnon.inputs.length, 0, "9-signout-pending: late allow cannot restore composer after sign-out");
+      assert.match(finalAnon.text, /Public clinical update\./);
+      assert.match(finalAnon.text, /Sign in to join the discussion\./);
+      d.unmount();
+    }
+
+    // Scenario 10: Article identity changes from STORY_A (authenticated) to STORY_B -> STORY_A eligibility cannot be reused even during initial render or pending check
+    {
+      const d = createMountedDriver();
+      d.setSession({ user: { id: "u-r5-story-switch" } });
+      d.setListPublic(async () => []);
+      d.setRpc(async (_name, args) => {
+        if (args?.p_story_id === STORY_A) return ALLOWED_RPC;
+        return { data: null, error: { code: "42501", status: 403, message: "Forbidden for story B" } };
+      });
+      const storyAView = await d.mount(STORY_A);
+      assert.equal(storyAView.inputs.length, 1);
+
+      const pendingStoryB = deferred();
+      d.setRpc(() => pendingStoryB.promise);
+
+      // Even on synchronous first render frame before useEffect runs, STORY_B must fail closed and never reuse STORY_A permission
+      const immediateStoryB = d.snapshot(STORY_B);
+      assertPendingCheckingWithoutComposer(immediateStoryB, "10a-article-switch-first-frame");
+
+      const pendingStoryBEffect = await d.rerender(STORY_B);
+      assertPendingCheckingWithoutComposer(pendingStoryBEffect, "10b-article-switch-pending");
+
+      pendingStoryB.resolve({
+        data: null,
+        error: { code: "42501", status: 403, message: "Forbidden" }
+      });
+      const finalStoryB = await d.rerender(STORY_B);
+      assert.equal(finalStoryB.inputs.length, 0);
+      assert.match(finalStoryB.text, /Sign in to join the discussion\./);
+      d.unmount();
+    }
+
+    // Scenario 11: Component unmount during pending revalidation cleans up subscriptions and ignores late settlement
+    {
+      const d = createMountedDriver();
+      d.setSession({ user: { id: "u-r5-unmount" } });
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      d.setRpc(async () => ALLOWED_RPC);
+      const mounted = await d.mount(STORY_A);
+      assert.equal(mounted.inputs.length, 1);
+
+      const pendingUnmount = deferred();
+      d.setRpc(() => pendingUnmount.promise);
+      d.emitFocus();
+      assertPendingCheckingWithoutComposer(d.snapshot(STORY_A), "11-pending-before-unmount");
+
+      d.unmount();
+      const stats = d.stats();
+      assert.equal(stats.activeAuthListeners, 0);
+      assert.equal(stats.activeFocusListeners, 0);
+      assert.equal(stats.unsubscribeAuthCalls, 1);
+      assert.equal(stats.unsubscribeFocusCalls, 1);
+
+      pendingUnmount.resolve(ALLOWED_RPC);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+
+    // Anonymous preservation: anonymous reader background refresh keeps public comments & sign-in prompt visible without flashing Loading discussion…
+    {
+      const d = createMountedDriver();
+      d.setListPublic(async () => SAMPLE_COMMENTS);
+      const anonInitial = await d.mount(STORY_A);
+      assert.match(anonInitial.text, /Public clinical update\./);
+      assert.match(anonInitial.text, /Sign in to join the discussion\./);
+      assert.equal(anonInitial.inputs.length, 0);
+
+      const slowAnonFocus = deferred();
+      d.setSession({ user: { id: "slow" } });
+      d.setRpc(() => slowAnonFocus.promise);
+      d.emitFocus();
+      const duringAnonRefresh = d.snapshot(STORY_A);
+      assert.equal(duringAnonRefresh.inputs.length, 0);
+      assert.match(duringAnonRefresh.text, /Public clinical update\./);
+      assert.match(duringAnonRefresh.text, /Sign in to join the discussion\./);
+      assert.doesNotMatch(duringAnonRefresh.text, /Loading discussion…/);
+
+      slowAnonFocus.resolve({ data: null, error: { code: "42501", status: 401, message: "No session" } });
+      const afterAnonRefresh = await d.rerender(STORY_A);
+      assert.match(afterAnonRefresh.text, /Public clinical update\./);
+      assert.match(afterAnonRefresh.text, /Sign in to join the discussion\./);
+      d.unmount();
     }
   } finally {
     console.warn = originalWarn;

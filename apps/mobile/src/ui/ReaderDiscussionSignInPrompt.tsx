@@ -183,6 +183,11 @@ export function ReaderDiscussionSignInPrompt({
 
 type SectionPhase = "checking" | "authentication_required" | "authenticated" | "error";
 
+type SectionAuthState = {
+  storyId: string | null;
+  phase: SectionPhase;
+};
+
 /**
  * Coordinates reader discussion presentation around frozen ReaderDiscussionPanel:
  * - Evaluates initial eligibility, Supabase auth state changes (sign-in,
@@ -190,8 +195,9 @@ type SectionPhase = "checking" | "authentication_required" | "authenticated" | "
  *   while mounted with monotonic request sequencing so stale responses never
  *   overwrite newer auth state.
  * - Immediately unmounts authenticated comment composer controls if auth
- *   becomes invalid or uncertain, preserving public comment reading and a
- *   single sign-in prompt/CTA.
+ *   becomes invalid or uncertain — including while revalidation is pending —
+ *   without flashing anonymous sign-in CTAs during rechecks, preserving public
+ *   comment reading and a single sign-in prompt/CTA when unauthenticated.
  */
 export function ReaderDiscussionSection({
   canonicalStoryId,
@@ -211,7 +217,10 @@ export function ReaderDiscussionSection({
   const router = useRouter();
   const pathname = typeof usePathname === "function" ? usePathname() : "/";
   const { palette } = useAppearance();
-  const [phase, setPhase] = useState<SectionPhase>("checking");
+  const [sectionState, setSectionState] = useState<SectionAuthState>({
+    storyId: canonicalStoryId,
+    phase: "checking"
+  });
   const [comments, setComments] = useState<ReaderStoryComment[]>([]);
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [commentsUnavailable, setCommentsUnavailable] = useState(false);
@@ -221,11 +230,19 @@ export function ReaderDiscussionSection({
   const inFlightRef = useRef(false);
   const inFlightStoryRef = useRef<string | null>(null);
   const phaseRef = useRef<SectionPhase>("checking");
+  const phaseStoryRef = useRef<string | null>(canonicalStoryId);
   const lastPathnameRef = useRef<string>(pathname);
 
-  const commitPhase = useCallback((next: SectionPhase) => {
+  const phase: SectionPhase = !canonicalStoryId
+    ? "checking"
+    : sectionState.storyId === canonicalStoryId
+      ? sectionState.phase
+      : "checking";
+
+  const commitPhase = useCallback((next: SectionPhase, storyId: string | null) => {
     phaseRef.current = next;
-    setPhase(next);
+    phaseStoryRef.current = storyId;
+    setSectionState({ storyId, phase: next });
   }, []);
 
   const loadAnonymousComments = useCallback(
@@ -262,12 +279,21 @@ export function ReaderDiscussionSection({
           setComments([]);
           setCommentsLoading(false);
           setCommentsUnavailable(false);
-          commitPhase("checking");
+          commitPhase("checking", null);
         }
         return;
       }
 
-      if (background && !force && inFlightRef.current && inFlightStoryRef.current === storyId) {
+      const authenticatedForStory =
+        phaseRef.current === "authenticated" && phaseStoryRef.current === storyId;
+
+      if (
+        background &&
+        !force &&
+        inFlightRef.current &&
+        inFlightStoryRef.current === storyId &&
+        !authenticatedForStory
+      ) {
         return;
       }
 
@@ -275,11 +301,17 @@ export function ReaderDiscussionSection({
       inFlightRef.current = true;
       inFlightStoryRef.current = storyId;
 
-      if (!background && mountedRef.current) {
-        commitPhase("checking");
-        setComments([]);
-        setCommentsLoading(false);
-        setCommentsUnavailable(false);
+      if (mountedRef.current) {
+        if (!background) {
+          commitPhase("checking", storyId);
+          setComments([]);
+          setCommentsLoading(false);
+          setCommentsUnavailable(false);
+        } else if (authenticatedForStory) {
+          // Fail closed synchronously while revalidating authenticated eligibility
+          // so write controls are unmounted whenever authorization is uncertain.
+          commitPhase("checking", storyId);
+        }
       }
 
       try {
@@ -290,18 +322,18 @@ export function ReaderDiscussionSection({
         if (group === "authenticated") {
           setCommentsLoading(false);
           setCommentsUnavailable(false);
-          commitPhase("authenticated");
+          commitPhase("authenticated", storyId);
           return;
         }
 
-        commitPhase("authentication_required");
+        commitPhase("authentication_required", storyId);
         await loadAnonymousComments(storyId, seq);
       } catch {
         if (!mountedRef.current || requestSeqRef.current !== seq) return;
         setComments([]);
         setCommentsLoading(false);
         setCommentsUnavailable(false);
-        commitPhase("error");
+        commitPhase("error", storyId);
       } finally {
         if (requestSeqRef.current === seq) {
           inFlightRef.current = false;
@@ -348,7 +380,7 @@ export function ReaderDiscussionSection({
         const seq = ++requestSeqRef.current;
         inFlightRef.current = false;
         inFlightStoryRef.current = null;
-        commitPhase("authentication_required");
+        commitPhase("authentication_required", canonicalStoryId);
         void loadAnonymousComments(canonicalStoryId, seq);
         return;
       }
@@ -362,8 +394,9 @@ export function ReaderDiscussionSection({
       ) {
         void evaluate(canonicalStoryId, {
           background:
-            phaseRef.current === "authenticated" ||
-            phaseRef.current === "authentication_required",
+            phaseStoryRef.current === canonicalStoryId &&
+            (phaseRef.current === "authenticated" ||
+              phaseRef.current === "authentication_required"),
           force: true
         });
       }
