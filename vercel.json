@@ -36,7 +36,7 @@
   "rewrites": [
     {
       "source": "/article/:id*",
-      "destination": "/article/fallback"
+      "destination": "/api/public?kind=page&htpPath=/article/:id*"
     },
     {
       "source": "/author/:slug*",

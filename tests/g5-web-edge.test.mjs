@@ -471,3 +471,212 @@ test('page (N1): malformed, duplicated, or oversized shells fail closed to the m
   } finally { backend.restore(); }
 }));
 
+// ------------------------------------------------ F-01 direct /article/* pre-JS SEO
+
+function extractJsonLdGraphs(html) {
+  const matches = [...html.matchAll(/<script\b[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  return matches.map(m => JSON.parse(m[1]));
+}
+
+test('F-01: vercel.json routes /article/:id* through api/public initial HTML renderer', () => {
+  const articleRule = vercel.rewrites.find(r => r.source === '/article/:id*');
+  assert.ok(articleRule);
+  assert.equal(articleRule.destination, '/api/public?kind=page&htpPath=/article/:id*');
+});
+
+test('F-01 pre-JS initial HTML: direct canonical /article/<slug> emits exactly one valid NewsArticle JSON-LD before JS', withRuntime(async () => {
+  const richDoc = {
+    ...STORY_DOC,
+    story_id: '11111111-2222-4333-8444-555555555555',
+    modified_at: '2026-10-30T09:15:00Z',
+    author: { name: 'Michael Gwarisa', slug: 'michael-gwarisa' },
+    section: { name: 'Public Health', slug: 'public-health' },
+    featured_source_url: 'https://healthtimes-media.pages.dev/wordpress/2026/10/cholera.jpg'
+  };
+  const backend = stubBackend({
+    ag05_resolve_public_path: ({ p_path }) => p_path === '/cholera-response-update/'
+      ? { json: { resolution: 'preserved_direct', http_status: 200 } }
+      : { json: { resolution: 'explicit_404_exception', http_status: 404 } },
+    ag05_public_story_document: ({ p_path }) => p_path === '/cholera-response-update/'
+      ? { json: richDoc }
+      : { json: null }
+  });
+  try {
+    const res = await invoke(pageUrl('/article/cholera-response-update'));
+    assert.equal(res.status, 200);
+    assert.equal(res.headers['x-htp-page'], 'article-story');
+    assert.match(res.body, /<title data-rh="true">Cholera response update — HealthTimes<\/title>/);
+    assert.match(res.body, /<link data-rh="true" rel="canonical" href="https:\/\/healthtimes\.co\.zw\/cholera-response-update\/"\/>/);
+    assert.match(res.body, /<meta data-rh="true" property="og:type" content="article"\/>/);
+    const graphs = extractJsonLdGraphs(res.body);
+    assert.equal(graphs.length, 1, 'initial HTTP HTML must contain exactly one JSON-LD script');
+    const newsArticle = graphs[0]['@graph'].find(n => n['@type'] === 'NewsArticle');
+    assert.ok(newsArticle);
+    assert.equal(newsArticle.headline, 'Cholera response update');
+    assert.equal(newsArticle.datePublished, '2026-10-30T08:00:00Z');
+    assert.equal(newsArticle.dateModified, '2026-10-30T09:15:00Z');
+    assert.deepEqual(newsArticle.image, ['https://healthtimes-media.pages.dev/wordpress/2026/10/cholera.jpg']);
+    assert.equal(newsArticle.mainEntityOfPage['@id'], 'https://healthtimes.co.zw/cholera-response-update/');
+    assert.equal(newsArticle.publisher['@id'], 'https://healthtimes.co.zw/#organization');
+    assert.ok(graphs[0]['@graph'].some(n => n['@type'] === 'Person' && n.name === 'Michael Gwarisa'));
+    assert.match(res.body, /id="htp-public-capability" data-path="\/article\/cholera-response-update"/);
+    assert.deepEqual(inlineScripts(res.body), INLINE_SCRIPTS);
+  } finally { backend.restore(); }
+}));
+
+test('F-01 pre-JS initial HTML: /article/<slug> resolves 301 canonical dated path in-process and legacy preserved route includes NewsArticle JSON-LD', withRuntime(async () => {
+  const datedDoc = {
+    ...STORY_DOC,
+    title: 'Global Fund Allocates US$63m — HealthTimes',
+    story_title: 'Global Fund Allocates US$63m',
+    canonical_url: 'https://healthtimes.co.zw/2023/04/26/global-fund-malaria/',
+    author: { name: 'Michael Gwarisa', slug: 'michael-gwarisa' },
+    section: { name: 'Public Health', slug: 'public-health' }
+  };
+  const backend = stubBackend({
+    ag05_resolve_public_path: ({ p_path }) => p_path === '/global-fund-malaria/'
+      ? { json: { resolution: 'alias_redirect', http_status: 301, target_path: '/2023/04/26/global-fund-malaria/' } }
+      : p_path === '/2023/04/26/global-fund-malaria/'
+        ? { json: { resolution: 'preserved_direct', http_status: 200 } }
+        : { json: { resolution: 'explicit_404_exception', http_status: 404 } },
+    ag05_public_story_document: ({ p_path }) => p_path === '/2023/04/26/global-fund-malaria/'
+      ? { json: datedDoc }
+      : { json: null }
+  });
+  try {
+    const direct = await invoke(pageUrl('/article/global-fund-malaria'));
+    assert.equal(direct.status, 200);
+    const directGraphs = extractJsonLdGraphs(direct.body);
+    assert.equal(directGraphs.length, 1);
+    const directNews = directGraphs[0]['@graph'].find(n => n['@type'] === 'NewsArticle');
+    assert.equal(directNews.headline, 'Global Fund Allocates US$63m');
+    assert.equal(directNews.mainEntityOfPage['@id'], 'https://healthtimes.co.zw/2023/04/26/global-fund-malaria/');
+
+    const legacyPreserved = await invoke(pageUrl('/2023/04/26/global-fund-malaria/'));
+    assert.equal(legacyPreserved.status, 200);
+    const legacyGraphs = extractJsonLdGraphs(legacyPreserved.body);
+    assert.equal(legacyGraphs.length, 1);
+    assert.equal(legacyGraphs[0]['@graph'].find(n => n['@type'] === 'NewsArticle').headline, 'Global Fund Allocates US$63m');
+  } finally { backend.restore(); }
+}));
+
+test('F-01 pre-JS initial HTML: incomplete source-* / missing / premium /article/* routes uphold fail-closed SEO contracts', withRuntime(async () => {
+  const backend = stubBackend({
+    ag05_resolve_public_path: ({ p_path }) => p_path === '/premium-investigation/'
+      ? { json: { resolution: 'preserved_direct', http_status: 200 } }
+      : { json: { resolution: 'explicit_404_exception', http_status: 404 } },
+    ag05_public_story_document: ({ p_path }) => p_path === '/premium-investigation/'
+      ? {
+          json: {
+            ...STORY_DOC,
+            title: 'Premium Health Investigation — HealthTimes',
+            story_title: 'Premium Health Investigation',
+            canonical_url: 'https://healthtimes.co.zw/premium-investigation/',
+            access_policy: 'premium',
+            body_html: '<p>SECRET_PREMIUM_BODY_DO_NOT_LEAK</p>',
+            premium_teaser_html: '<p>Teaser paragraph.</p>'
+          }
+        }
+      : { json: null }
+  });
+  try {
+    const synthetic = await invoke(pageUrl('/article/source-101'));
+    assert.equal(synthetic.status, 200);
+    assert.equal(synthetic.headers['x-htp-page'], 'article-noncanonical');
+    assert.match(synthetic.body, /<meta data-rh="true" name="robots" content="noindex,follow"\/>/);
+    assert.equal(extractJsonLdGraphs(synthetic.body).length, 0);
+    assert.doesNotMatch(synthetic.body, /htp-public-capability/);
+    assert.equal(backend.calls.length, 0, 'source-* must not query Supabase');
+
+    const fallback = await invoke(pageUrl('/article/fallback'));
+    assert.equal(fallback.status, 200);
+    assert.equal(extractJsonLdGraphs(fallback.body).length, 0);
+    assert.equal(backend.calls.length, 0);
+
+    for (const missingPath of ['/article/', '/article/does-not-exist', '/article/a/b']) {
+      const missing = await invoke(pageUrl(missingPath));
+      assert.equal(missing.status, 404, missingPath);
+      assert.match(missing.body, /<meta data-rh="true" name="robots" content="noindex,follow"\/>/);
+      assert.equal(extractJsonLdGraphs(missing.body).length, 0);
+    }
+
+    const premium = await invoke(pageUrl('/article/premium-investigation'));
+    assert.equal(premium.status, 200);
+    assert.doesNotMatch(premium.body, /SECRET_PREMIUM_BODY_DO_NOT_LEAK/);
+    const graphs = extractJsonLdGraphs(premium.body);
+    assert.equal(graphs.length, 1);
+    assert.doesNotMatch(JSON.stringify(graphs[0]), /SECRET_PREMIUM_BODY_DO_NOT_LEAK/);
+    assert.equal(graphs[0]['@graph'].find(n => n['@type'] === 'NewsArticle').headline, 'Premium Health Investigation');
+  } finally { backend.restore(); }
+}));
+
+test('F-01 pre-JS initial HTML: real exported article shell preserves CSP scripts and emits single NewsArticle JSON-LD', withRuntime(async () => {
+  const generatedArticle = path.join(root, 'lib/generated/article-shell.js');
+  const generatedReader = path.join(root, 'lib/generated/reader-shell.js');
+  const articleFallback = path.join(root, 'apps/mobile/dist/article/fallback.html');
+  const requireGenerated = process.env.HT_REQUIRE_GENERATED_ARTICLE_SHELL === '1';
+  if (requireGenerated) {
+    assert.ok(
+      fs.existsSync(generatedArticle),
+      'MISSING_GENERATED_ARTICLE_SHELL: run "npm run build:phase4:web" before executing required pre-JS edge CI'
+    );
+    assert.ok(
+      fs.existsSync(generatedReader),
+      'MISSING_GENERATED_READER_SHELL: run "npm run build:phase4:web" before executing required pre-JS edge CI'
+    );
+  }
+  const hasGenerated = fs.existsSync(generatedArticle);
+  const savedArticleFile = process.env.HEALTHTIMES_ARTICLE_SHELL_FILE;
+  const savedPageFile = process.env.HEALTHTIMES_PAGE_SHELL_FILE;
+  let shell;
+  if (requireGenerated || hasGenerated) {
+    delete require.cache[generatedArticle];
+    delete require.cache[generatedReader];
+    shell = require(generatedArticle);
+    internals.setShellLoader(null);
+    delete process.env.HEALTHTIMES_ARTICLE_SHELL_FILE;
+    delete process.env.HEALTHTIMES_PAGE_SHELL_FILE;
+  } else {
+    shell = fs.existsSync(articleFallback) ? fs.readFileSync(articleFallback, 'utf8') : FIXTURE_SHELL;
+    internals.setShellLoader(() => shell);
+  }
+  const backend = stubBackend({
+    ag05_resolve_public_path: ({ p_path }) => p_path === '/cholera-response-update/'
+      ? { json: { resolution: 'preserved_direct', http_status: 200 } }
+      : { json: { resolution: 'explicit_404_exception', http_status: 404 } },
+    ag05_public_story_document: ({ p_path }) => p_path === '/cholera-response-update/'
+      ? {
+          json: {
+            ...STORY_DOC,
+            modified_at: '2026-10-30T09:15:00Z',
+            author: { name: 'Michael Gwarisa', slug: 'michael-gwarisa' },
+            featured_source_url: 'https://healthtimes-media.pages.dev/wordpress/2026/10/cholera.jpg'
+          }
+        }
+      : { json: null }
+  });
+  try {
+    const res = await invoke(pageUrl('/article/cholera-response-update'));
+    assert.equal(res.status, 200);
+    if (requireGenerated || hasGenerated) {
+      assert.equal(res.headers['x-htp-shell'], 'bundled', 'must serve the build-generated article-shell module');
+    }
+    assert.deepEqual(inlineScripts(res.body), inlineScripts(shell));
+    assert.equal((res.body.match(/<title/g) || []).length, 1);
+    const graphs = extractJsonLdGraphs(res.body);
+    assert.equal(graphs.length, 1);
+    const newsArticle = graphs[0]['@graph'].find(n => n['@type'] === 'NewsArticle');
+    assert.ok(newsArticle);
+    assert.equal(newsArticle.mainEntityOfPage['@id'], 'https://healthtimes.co.zw/cholera-response-update/');
+    assert.equal(newsArticle.publisher['@id'], 'https://healthtimes.co.zw/#organization');
+    assert.equal(newsArticle.datePublished, '2026-10-30T08:00:00Z');
+    assert.deepEqual(newsArticle.image, ['https://healthtimes-media.pages.dev/wordpress/2026/10/cholera.jpg']);
+  } finally {
+    backend.restore();
+    if (savedArticleFile === undefined) delete process.env.HEALTHTIMES_ARTICLE_SHELL_FILE;
+    else process.env.HEALTHTIMES_ARTICLE_SHELL_FILE = savedArticleFile;
+    if (savedPageFile === undefined) delete process.env.HEALTHTIMES_PAGE_SHELL_FILE;
+    else process.env.HEALTHTIMES_PAGE_SHELL_FILE = savedPageFile;
+  }
+}));
+

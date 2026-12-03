@@ -98,6 +98,91 @@ export function articleMetadata(story: {
   };
 }
 
+export type ArticleStructuredDataStory = {
+  title: string;
+  standfirst?: string | null;
+  excerpt?: string | null;
+  canonicalUrl?: string | null;
+  publishedAt?: string | null;
+  modifiedAt?: string | null;
+  author?: { displayName?: string | null; slug?: string | null } | null;
+  primarySection?: { name?: string | null; slug?: string | null } | null;
+  heroMedia?: { publicUrl?: string | null } | null;
+};
+
+const SITE_URL = CANONICAL_ORIGIN + "/";
+const ORG_ID = SITE_URL + "#organization";
+
+/**
+ * Builds schema.org NewsArticle graph for canonical article pages.
+ * Deliberately reads public metadata only (never protected bodyHtml).
+ */
+export function articleStructuredData(story: ArticleStructuredDataStory): Record<string, unknown> | null {
+  const meta = articleMetadata(story);
+  const canonical = meta.canonicalUrl;
+  if (!canonical) return null;
+
+  const headline = String(story.title || SITE_NAME).trim() || SITE_NAME;
+  const authorName = story.author?.displayName?.trim() || "";
+  const authorSlug = story.author?.slug?.trim() || authorName;
+  const authorNode = authorName
+    ? {
+        "@type": "Person",
+        "@id": SITE_URL + "author/" + encodeURIComponent(authorSlug) + "/#person",
+        name: authorName
+      }
+    : null;
+
+  const sectionName = story.primarySection?.name?.trim() || "";
+  const sectionSlug = story.primarySection?.slug?.trim() || "";
+
+  const articleNode: Record<string, unknown> = {
+    "@type": "NewsArticle",
+    "@id": canonical + "#article",
+    headline,
+    ...(meta.description ? { description: meta.description } : {}),
+    ...(story.publishedAt ? { datePublished: story.publishedAt } : {}),
+    ...(story.modifiedAt ? { dateModified: story.modifiedAt } : {}),
+    ...(authorNode ? { author: { "@id": authorNode["@id"] } } : {}),
+    publisher: { "@id": ORG_ID },
+    ...(meta.image ? { image: [meta.image] } : {}),
+    ...(sectionName ? { articleSection: sectionName } : {}),
+    mainEntityOfPage: { "@type": "WebPage", "@id": canonical }
+  };
+
+  const crumbs: Array<Record<string, unknown>> = [
+    { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL }
+  ];
+  if (sectionName && sectionSlug) {
+    crumbs.push({
+      "@type": "ListItem",
+      position: crumbs.length + 1,
+      name: sectionName,
+      item: SITE_URL + "category/" + encodeURIComponent(sectionSlug) + "/"
+    });
+  }
+  crumbs.push({ "@type": "ListItem", position: crumbs.length + 1, name: headline, item: canonical });
+
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "Organization", "@id": ORG_ID, name: SITE_NAME, url: SITE_URL },
+      articleNode,
+      ...(authorNode ? [authorNode] : []),
+      { "@type": "BreadcrumbList", itemListElement: crumbs }
+    ]
+  };
+}
+
+export function serializeJsonLd(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 export function routeMetadata(pathname: string | null | undefined, options: { policiesApproved?: boolean } = {}): RouteMetadata | null {
   const path = normalize(pathname);
   const canonicalUrl = CANONICAL_ORIGIN + (path === "/" ? "/" : path);

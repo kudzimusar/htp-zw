@@ -15,6 +15,7 @@ import {
   type PublicWebContextCapability,
   type PublicWebStoryCapability
 } from "../src/services/public-web";
+import { serializeJsonLd } from "../src/seo/route-metadata";
 import { services } from "../src/services";
 import type { ArticleDetail } from "../src/domain/models";
 
@@ -35,7 +36,9 @@ function CapabilityHead({ capability }: { capability: PublicWebStoryCapability |
       <meta property="og:url" content={openGraph.url} />
       {"image" in openGraph && !!openGraph.image && <meta property="og:image" content={openGraph.image} />}
       <meta name="twitter:card" content={seo.twitterCard} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(seo.structuredData) }} />
+      {!!seo.structuredData && (
+        <script type="application/ld+json">{serializeJsonLd(seo.structuredData)}</script>
+      )}
     </Head>
   );
 }
