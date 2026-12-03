@@ -57,15 +57,24 @@ function inlines(nodes:HtmlNode[],base:string|null){const out:ArticleInline[]=[]
 function inlineText(items:ArticleInline[]){return items.map(x=>x.text).join("").trim();}
 function findImage(node:HtmlNode,base:string|null,link:string|null=null):{src:string;alt:string|null;href:string|null}|null{if(node.kind==="text")return null;const href=node.name==="a"?safeUrl(node.attrs.href,base,false):link;if(node.name==="img"){const src=safeUrl(node.attrs.src,base,true);return src?{src,alt:node.attrs.alt?.trim()||null,href}:null;}for(const child of node.children){const found=findImage(child,base,href);if(found)return found;}return null;}
 function findElement(node:HtmlNode,name:string):ElementNode|null{if(node.kind==="text")return null;if(node.name===name)return node;for(const child of node.children){const found=findElement(child,name);if(found)return found;}return null;}
+const INLINE_TAGS=new Set(["a","strong","b","em","i","span","br"]);
+function isPureInlineNode(node:HtmlNode):boolean{if(node.kind==="text")return true;if(!INLINE_TAGS.has(node.name))return false;return node.children.every(isPureInlineNode);}
+function blocksFromChildren(children:HtmlNode[],base:string|null):ArticleContentBlock[]{
+ const out:ArticleContentBlock[]=[];let inlineRun:HtmlNode[]=[];
+ const flush=()=>{if(!inlineRun.length)return;const content=inlines(inlineRun,base);inlineRun=[];if(inlineText(content))out.push({kind:"paragraph",inlines:content});};
+ for(const child of children){if(isPureInlineNode(child)){inlineRun.push(child);continue;}flush();out.push(...blocks(child,base));}
+ flush();return out;
+}
 function blocks(node:HtmlNode,base:string|null):ArticleContentBlock[]{
  if(node.kind==="text"){const content=inlines([node],base);return inlineText(content)?[{kind:"paragraph",inlines:content}]:[];}
- if(node.name==="root"||node.name==="div"||node.name==="span")return node.children.flatMap(c=>blocks(c,base));
+ if(node.name==="root"||node.name==="div"||node.name==="span")return blocksFromChildren(node.children,base);
  if(node.name==="figure"){const image=findImage(node,base);if(!image)return[];const cap=findElement(node,"figcaption");return[{kind:"figure",src:image.src,alt:image.alt,href:image.href,caption:cap?inlines(cap.children,base):[]}];}
  if(node.name==="p"){const content=inlines(node.children,base),image=findImage(node,base),out:ArticleContentBlock[]=[];if(inlineText(content))out.push({kind:"paragraph",inlines:content});if(image)out.push({kind:"figure",src:image.src,alt:image.alt,href:image.href,caption:[]});return out;}
  if(node.name==="h2"||node.name==="h3"){const content=inlines(node.children,base);return inlineText(content)?[{kind:"heading",level:node.name==="h2"?2:3,inlines:content}]:[];}
  if(node.name==="blockquote"){const content=inlines(node.children,base);return inlineText(content)?[{kind:"blockquote",inlines:content}]:[];}
  if(node.name==="ul"||node.name==="ol"){const items=node.children.filter((c):c is ElementNode=>c.kind==="element"&&c.name==="li").map(x=>inlines(x.children,base)).filter(x=>inlineText(x).length>0);return items.length?[{kind:"list",ordered:node.name==="ol",items}]:[];}
  if(node.name==="img"||node.name==="a"){const image=findImage(node,base);if(image)return[{kind:"figure",src:image.src,alt:image.alt,href:image.href,caption:[]}];}
+ if(isPureInlineNode(node)){const content=inlines([node],base);return inlineText(content)?[{kind:"paragraph",inlines:content}]:[];}
  const content=inlines(node.children,base);return inlineText(content)?[{kind:"paragraph",inlines:content}]:[];
 }
-export function parseArticleContent(html:string|null,baseUrl:string|null):ArticleContentBlock[]{if(!html?.trim())return[];return parseHtml(html).children.flatMap(child=>blocks(child,baseUrl));}
+export function parseArticleContent(html:string|null,baseUrl:string|null):ArticleContentBlock[]{if(!html?.trim())return[];return blocks(parseHtml(html),baseUrl);}

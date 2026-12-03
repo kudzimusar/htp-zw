@@ -60,16 +60,73 @@ function numberValue(value:unknown){
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+type PostgrestLikeError={
+  code?:string;
+  status?:number;
+  statusCode?:number;
+  message?:string;
+};
+
+export function isAuthBoundaryError(error:unknown):boolean{
+  if(!error || typeof error!=="object") return false;
+  const err=error as PostgrestLikeError;
+  const status=Number(err.status ?? err.statusCode ?? 0);
+  const code=String(err.code ?? "").toUpperCase();
+  const message=String(err.message ?? "");
+  if(status===401 || status===403 || code==="42501" || code==="PGRST301" || code==="PGRST302"){
+    return true;
+  }
+  return /permission denied|not authenticated|jwt|auth session|session.*expired|revoked|unauthorized|invalid claim|bad jwt/i.test(message);
+}
+
+export function sanitizeReaderDiscussionError(error:unknown,fallback:string):Error{
+  const err=(error && typeof error==="object" ? error : {}) as PostgrestLikeError;
+  const status=err.status ?? err.statusCode;
+  const code=typeof err.code==="string" ? err.code : undefined;
+  console.warn("[reader-discussion]", {
+    kind: isAuthBoundaryError(error) ? "auth_boundary" : "backend_failure",
+    ...(code ? { code } : {}),
+    ...(typeof status==="number" ? { status } : {})
+  });
+  return new Error(fallback);
+}
+
+async function readerRpc<T>(name:string,args:Record<string,unknown>,fallback:string):Promise<T>{
+  const client=getStagingSupabaseClient() as any;
+  const {data,error}=await client.rpc(name,args);
+  if(error) throw sanitizeReaderDiscussionError(error,fallback);
+  return data as T;
+}
+
 export const stagingReaderDiscussionService:ReaderDiscussionService={
   async registerProfile(displayName){
-    const id=await rpc<string>("reader_register_comment_profile",{p_display_name:displayName});
+    const id=await readerRpc<string>(
+      "reader_register_comment_profile",
+      {p_display_name:displayName},
+      "Comment profile could not be created right now."
+    );
     return String(id);
   },
   async getEligibility(canonicalStoryId){
     if(!canonicalStoryId || !canonicalStoryPattern.test(canonicalStoryId)){
       return {status:"blocked",reason:"canonical_story_required",profileId:null,publishedCommentCount:0};
     }
-    const result=await rpc<Record<string,unknown>>("reader_comment_eligibility",{p_story_id:canonicalStoryId});
+    const client=getStagingSupabaseClient() as any;
+    if(typeof client?.auth?.getSession==="function"){
+      const {data:sessionData,error:sessionError}=await client.auth.getSession();
+      if(sessionError || !sessionData?.session){
+        return {status:"blocked",reason:"authentication_required",profileId:null,publishedCommentCount:0};
+      }
+    }
+    const {data,error}=await client.rpc("reader_comment_eligibility",{p_story_id:canonicalStoryId});
+    if(error){
+      if(isAuthBoundaryError(error)){
+        sanitizeReaderDiscussionError(error,"Authentication required.");
+        return {status:"blocked",reason:"authentication_required",profileId:null,publishedCommentCount:0};
+      }
+      throw sanitizeReaderDiscussionError(error,"Discussion is temporarily unavailable.");
+    }
+    const result=(data ?? {}) as Record<string,unknown>;
     return {
       status:(result.status==="allowed"||result.status==="pre_moderated" ? result.status : "blocked") as ReaderCommentEligibility["status"],
       reason:String(result.reason ?? "unknown"),
@@ -79,11 +136,15 @@ export const stagingReaderDiscussionService:ReaderDiscussionService={
   },
   async listPublic(canonicalStoryId){
     if(!canonicalStoryId || !canonicalStoryPattern.test(canonicalStoryId)) return [];
-    const rows=await rpc<any[]>("reader_public_story_comments",{
-      p_story_id:canonicalStoryId,
-      p_limit:50,
-      p_before:null
-    });
+    const rows=await readerRpc<any[]>(
+      "reader_public_story_comments",
+      {
+        p_story_id:canonicalStoryId,
+        p_limit:50,
+        p_before:null
+      },
+      "Discussion comments could not be loaded right now."
+    );
     return (rows ?? []).map((row):ReaderStoryComment=>({
       id:String(row.id),
       storyId:String(row.story_id),
@@ -96,25 +157,41 @@ export const stagingReaderDiscussionService:ReaderDiscussionService={
   },
   async submit(canonicalStoryId,body,parentCommentId=null){
     const storyId=requireCanonicalStoryId(canonicalStoryId);
-    const id=await rpc<string>("reader_submit_story_comment",{
-      p_story_id:storyId,
-      p_body:body,
-      p_parent_comment_id:parentCommentId
-    });
+    const id=await readerRpc<string>(
+      "reader_submit_story_comment",
+      {
+        p_story_id:storyId,
+        p_body:body,
+        p_parent_comment_id:parentCommentId
+      },
+      "Comment could not be submitted right now."
+    );
     return String(id);
   },
   async edit(commentId,body){
-    await rpc("reader_edit_story_comment",{p_comment_id:commentId,p_body:body});
+    await readerRpc(
+      "reader_edit_story_comment",
+      {p_comment_id:commentId,p_body:body},
+      "Comment could not be updated right now."
+    );
   },
   async withdraw(commentId){
-    await rpc("reader_withdraw_story_comment",{p_comment_id:commentId});
+    await readerRpc(
+      "reader_withdraw_story_comment",
+      {p_comment_id:commentId},
+      "Comment could not be withdrawn right now."
+    );
   },
   async report(commentId,reasonCode,details=null){
-    const id=await rpc<string>("reader_report_story_comment",{
-      p_comment_id:commentId,
-      p_reason_code:reasonCode,
-      p_details:details
-    });
+    const id=await readerRpc<string>(
+      "reader_report_story_comment",
+      {
+        p_comment_id:commentId,
+        p_reason_code:reasonCode,
+        p_details:details
+      },
+      "Report could not be submitted right now."
+    );
     return String(id);
   }
 };
