@@ -282,8 +282,27 @@ function loadShell() {
   return { html: null, source: 'minimal' };
 }
 
+function loadArticleShell() {
+  if (shellLoaderOverride) return { html: shellLoaderOverride(), source: 'override' };
+  const file = process.env.HEALTHTIMES_ARTICLE_SHELL_FILE || process.env.HEALTHTIMES_PAGE_SHELL_FILE;
+  if (file) {
+    try { return { html: require('node:fs').readFileSync(file, 'utf8'), source: 'file' }; } catch { return { html: null, source: 'minimal' }; }
+  }
+  try {
+    const html = require('../lib/generated/article-shell.js');
+    if (typeof html === 'string' && html.includes('</head>')) return { html, source: 'bundled' };
+  } catch {}
+  return loadShell();
+}
+
 function shellPage(capability, status, path) {
   const shell = loadShell();
+  const rendered = renderPageWithMeta(shell.html, capability, status, path);
+  return { html: rendered.html, source: rendered.minimal ? 'minimal' : shell.source };
+}
+
+function articleShellPage(capability, status, path) {
+  const shell = loadArticleShell();
   const rendered = renderPageWithMeta(shell.html, capability, status, path);
   return { html: rendered.html, source: rendered.minimal ? 'minimal' : shell.source };
 }
@@ -302,6 +321,51 @@ function sendPage(req, res, status, page, cache, extraHeaders = {}) {
   res.end(req.method === 'HEAD' ? '' : html);
 }
 
+async function handleArticlePage(req, res, path) {
+  const match = path.match(/^\/article\/([^/]+)\/?$/i);
+  if (!match) {
+    return sendPage(req, res, 404, articleShellPage(null, 404),
+      'public, max-age=60, s-maxage=600', { 'X-HTP-Page': 'article-not-found' });
+  }
+  let articleId = '';
+  try {
+    articleId = decodeURIComponent(match[1]).trim();
+  } catch {
+    articleId = '';
+  }
+  if (!articleId || articleId.includes('/') || articleId.includes('..') || articleId.includes('\\') || /[\u0000-\u001f\u007f\s]/.test(articleId)) {
+    return sendPage(req, res, 404, articleShellPage(null, 404),
+      'public, max-age=60, s-maxage=600', { 'X-HTP-Page': 'article-not-found' });
+  }
+  if (/^source-/i.test(articleId) || articleId.toLowerCase() === 'fallback') {
+    return sendPage(req, res, 200, articleShellPage(null, 200),
+      'no-store', { 'X-HTP-Page': 'article-noncanonical' });
+  }
+
+  const candidatePath = normalizePath('/' + articleId + '/');
+  const resolution = await rpc('ag05_resolve_public_path', { p_path: candidatePath });
+  const decision = routeDecision(resolution);
+  let storyPath = null;
+  if (decision.httpStatus === 200) {
+    storyPath = candidatePath;
+  } else if (decision.httpStatus === 301 && decision.targetPath) {
+    storyPath = decision.targetPath;
+  }
+  if (!storyPath) {
+    return sendPage(req, res, 404, articleShellPage(null, 404),
+      'public, max-age=60, s-maxage=600', { 'X-HTP-Page': 'article-not-found' });
+  }
+
+  const doc = await rpc('ag05_public_story_document', { p_path: storyPath });
+  if (!doc) {
+    return sendPage(req, res, 404, articleShellPage(null, 404),
+      'public, max-age=60, s-maxage=600', { 'X-HTP-Page': 'article-document-missing' });
+  }
+  const capability = buildStoryCapability(doc, { supabaseUrl: config().url, mediaBaseUrl: process.env.HEALTHTIMES_MEDIA_BASE_URL });
+  return sendPage(req, res, 200, articleShellPage(capability, 200, path),
+    'public, max-age=0, s-maxage=300, stale-while-revalidate=600', { 'X-HTP-Page': 'article-story' });
+}
+
 async function handlePage(req, res, url) {
   const path = pagePathFrom(url);
   if (!path) {
@@ -309,7 +373,12 @@ async function handlePage(req, res, url) {
       'public, max-age=60, s-maxage=3600', { 'X-HTP-Page': 'not-a-page' });
   }
 
+  const isArticleRoute = /^\/article(?:\/|$)/i.test(path);
   try {
+    if (isArticleRoute) {
+      return await handleArticlePage(req, res, path);
+    }
+
     if (/^\/(category|tag)\//i.test(path)) {
       const context = await rpc('ag05_public_context_document', { p_path: path });
       if (!context) {
@@ -343,7 +412,7 @@ async function handlePage(req, res, url) {
     return sendPage(req, res, 200, shellPage(capability, 200, path),
       'public, max-age=0, s-maxage=300, stale-while-revalidate=600', { 'X-HTP-Page': 'story' });
   } catch {
-    return sendPage(req, res, 503, shellPage(null, 503),
+    return sendPage(req, res, 503, (isArticleRoute ? articleShellPage : shellPage)(null, 503),
       'no-store', { 'Retry-After': '300', 'X-HTP-Page': 'backend-unavailable' });
   }
 }
@@ -509,6 +578,7 @@ module.exports._internals = {
   jsonForScript,
   setShellLoader(loader) { shellLoaderOverride = typeof loader === 'function' ? loader : null; },
   loadShell,
+  loadArticleShell,
   requestHost,
   PAGE_PATH_PARAM
 };

@@ -4,10 +4,14 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import ts from "typescript";
 
+const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = join(root, "..", "..");
 const read = (path) => readFileSync(join(root, path), "utf8");
+const readRepo = (path) => readFileSync(join(repoRoot, path), "utf8");
 
 function loadTs(path, mocks = {}) {
   const source = read(path);
@@ -20,11 +24,11 @@ function loadTs(path, mocks = {}) {
   }).outputText;
   const module = { exports: {} };
   const customRequire = (specifier) => {
-    if (specifier === "react/jsx-runtime") {
-      return { jsx: () => null, jsxs: () => null, Fragment: "Fragment" };
-    }
     if (Object.prototype.hasOwnProperty.call(mocks, specifier)) {
       return mocks[specifier];
+    }
+    if (specifier === "react/jsx-runtime") {
+      return { jsx: () => null, jsxs: () => null, Fragment: "Fragment" };
     }
     throw new Error("Unexpected require: " + specifier);
   };
@@ -67,12 +71,13 @@ test("REM-06: anonymous reader receives friendly auth_required without invoking 
   assert.equal(rpcCalls, 0, "unauthenticated reader must not invoke authenticated RPC");
 
   const { discussionSignInPromptState } = loadTs("src/ui/ReaderDiscussionSignInPrompt.tsx", {
-    react: { useEffect() {}, useState: (v) => [v, () => {}] },
+    react: { useEffect() {}, useMemo: (fn) => fn(), useState: (v) => [v, () => {}] },
     "react-native": { Pressable: {}, StyleSheet: { create: (x) => x }, Text: {}, View: {} },
     "expo-router": { useRouter: () => ({ push() {} }) },
     "../services": { services: {} },
     "../theme/AppearanceProvider": { useAppearance: () => ({ palette: {} }) },
-    "../theme/tokens": { radius: { md: 8, sm: 4 }, spacing: { lg: 16, md: 12, sm: 8 } }
+    "../theme/tokens": { layout: { touchMin: 44 }, radius: { md: 8, sm: 4 }, spacing: { xs: 4, lg: 16, md: 12, sm: 8, xl: 24 } },
+    "./ReaderDiscussion": { ReaderDiscussionPanel: () => null }
   });
   assert.equal(discussionSignInPromptState(eligibility.reason), true);
   assert.equal(discussionSignInPromptState("comment_profile_required"), false);
@@ -233,6 +238,348 @@ test("REM-08: articleStructuredData builds safe unique NewsArticle JSON-LD witho
   const head = read("src/seo/RouteSeoHead.tsx");
   assert.match(head, /<script type="application\/ld\+json">\{serializeJsonLd\(structuredData\)\}<\/script>/);
   assert.doesNotMatch(head, /dangerouslySetInnerHTML/, "react-helmet-async drops dangerouslySetInnerHTML inside Head");
+  const notFound = read("app/+not-found.tsx");
+  assert.match(notFound, /<script type="application\/ld\+json">\{serializeJsonLd\(seo\.structuredData\)\}<\/script>/);
+  assert.doesNotMatch(notFound, /dangerouslySetInnerHTML/, "CapabilityHead must not drop JSON-LD on hydration");
   const article = read("app/article/[id].tsx");
   assert.match(article, /\{!initialStory && <ArticleSeoHead story=\{story\} \/>\}/, "prevents duplicate JSON-LD with +not-found CapabilityHead");
+  const vercel = JSON.parse(readRepo("vercel.json"));
+  const articleRewrite = vercel.rewrites.find((r) => r.source === "/article/:id*");
+  assert.equal(articleRewrite?.destination, "/api/public?kind=page&htpPath=/article/:id*");
+});
+
+function createHookHarness() {
+  const jsxFactory = (type, props) => ({ type, props: props || {} });
+  const slots = new Map();
+  let currentPath = "root";
+  let cursor = 0;
+  let dirty = false;
+  const pendingEffects = [];
+
+  const getStore = (path) => {
+    let store = slots.get(path);
+    if (!store) {
+      store = { states: [], memos: [], effects: [] };
+      slots.set(path, store);
+    }
+    return store;
+  };
+
+  const hooks = {
+    useState(initial) {
+      const store = getStore(currentPath);
+      const index = cursor++;
+      if (index >= store.states.length) {
+        store.states[index] = typeof initial === "function" ? initial() : initial;
+      }
+      const setState = (next) => {
+        const value = typeof next === "function" ? next(store.states[index]) : next;
+        if (!Object.is(store.states[index], value)) {
+          store.states[index] = value;
+          dirty = true;
+        }
+      };
+      return [store.states[index], setState];
+    },
+    useMemo(factory, deps) {
+      const store = getStore(currentPath);
+      const index = cursor++;
+      const prev = store.memos[index];
+      const changed = !prev || !deps || deps.length !== prev.deps.length || deps.some((d, i) => !Object.is(d, prev.deps[i]));
+      if (changed) {
+        store.memos[index] = { value: factory(), deps: deps ? [...deps] : [] };
+      }
+      return store.memos[index].value;
+    },
+    useEffect(effect, deps) {
+      const store = getStore(currentPath);
+      const index = cursor++;
+      const prev = store.effects[index];
+      const changed = !prev || !deps || deps.length !== prev.deps.length || deps.some((d, i) => !Object.is(d, prev.deps[i]));
+      if (changed) {
+        pendingEffects.push({ store, index, effect, deps: deps ? [...deps] : [] });
+      }
+    }
+  };
+
+  function expand(node, path = "root") {
+    if (node == null || typeof node === "boolean" || typeof node === "string" || typeof node === "number") {
+      return node;
+    }
+    if (Array.isArray(node)) {
+      return node.map((child, i) => expand(child, path + "[" + i + "]"));
+    }
+    if (typeof node.type === "function") {
+      const prevPath = currentPath;
+      const prevCursor = cursor;
+      currentPath = path;
+      cursor = 0;
+      const rendered = node.type(node.props);
+      currentPath = prevPath;
+      cursor = prevCursor;
+      return expand(rendered, path + ">0");
+    }
+    const nextProps = { ...node.props };
+    if ("children" in nextProps) {
+      nextProps.children = expand(nextProps.children, path + ".c");
+    }
+    return { type: node.type, props: nextProps };
+  }
+
+  async function renderAndSettle(element) {
+    let tree = null;
+    for (let pass = 0; pass < 12; pass++) {
+      dirty = false;
+      pendingEffects.length = 0;
+      tree = expand(element, "root");
+      const batch = pendingEffects.splice(0);
+      for (const item of batch) {
+        const prev = item.store.effects[item.index];
+        if (prev?.cleanup) prev.cleanup();
+        const cleanup = item.effect();
+        item.store.effects[item.index] = { deps: item.deps, cleanup: typeof cleanup === "function" ? cleanup : null };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (!dirty) break;
+    }
+    return tree;
+  }
+
+  function flattenText(node, out = []) {
+    if (node == null || typeof node === "boolean") return out;
+    if (typeof node === "string" || typeof node === "number") {
+      out.push(String(node));
+      return out;
+    }
+    if (Array.isArray(node)) {
+      for (const child of node) flattenText(child, out);
+      return out;
+    }
+    if (node.props && "children" in node.props) flattenText(node.props.children, out);
+    return out;
+  }
+
+  function findNodes(node, predicate, out = []) {
+    if (!node || typeof node !== "object") return out;
+    if (Array.isArray(node)) {
+      for (const child of node) findNodes(child, predicate, out);
+      return out;
+    }
+    if (predicate(node)) out.push(node);
+    if (node.props && "children" in node.props) findNodes(node.props.children, predicate, out);
+    return out;
+  }
+
+  return { jsxFactory, hooks, renderAndSettle, flattenText, findNodes };
+}
+
+test("F-02 rendered integration: anonymous, eligible, ineligible, expired/revoked, backend error, and non-canonical states coordinate cleanly", async () => {
+  const palette = {
+    border: "#ddd",
+    paper: "#fff",
+    paperMuted: "#f5f5f5",
+    ink: "#111",
+    inkMuted: "#555",
+    blue: "#0055aa"
+  };
+  const tokens = {
+    colors: { warning: "#b45309" },
+    layout: { touchMin: 44 },
+    radius: { md: 8, sm: 4 },
+    spacing: { xs: 4, lg: 16, md: 12, sm: 8, xl: 24 }
+  };
+  const publishedComments = [
+    {
+      id: "c-1",
+      storyId: CANONICAL_STORY_ID,
+      parentCommentId: null,
+      displayName: "Dr Tendai Moyo",
+      body: "Important update on district clinic stocks.",
+      edited: false,
+      createdAt: "2026-10-30T10:00:00Z"
+    },
+    {
+      id: "c-2",
+      storyId: CANONICAL_STORY_ID,
+      parentCommentId: "c-1",
+      displayName: "Chipo Ndlovu",
+      body: "Thank you for clarifying supply timelines.",
+      edited: true,
+      createdAt: "2026-10-30T10:05:00Z"
+    }
+  ];
+
+  async function renderScenario({ session, rpcImpl, canonicalStoryId = CANONICAL_STORY_ID }) {
+    const harness = createHookHarness();
+    const jsxRuntime = {
+      jsx: harness.jsxFactory,
+      jsxs: harness.jsxFactory,
+      Fragment: "Fragment"
+    };
+    const rn = {
+      Pressable: "Pressable",
+      StyleSheet: { create: (x) => x },
+      Text: "Text",
+      TextInput: "TextInput",
+      View: "View"
+    };
+    const pushedRoutes = [];
+    let currentClient = {
+      auth: {
+        getSession: async () => ({ data: { session }, error: null })
+      },
+      rpc: rpcImpl
+    };
+    const originalWarn = console.warn;
+    console.warn = () => {};
+    try {
+      const comms = ts.transpileModule(read("src/services/communications.ts"), {
+        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+      }).outputText;
+      const commsMod = { exports: {} };
+      new Function("module", "exports", "require", comms)(commsMod, commsMod.exports, (spec) => {
+        if (spec === "../platform/supabase") return { getStagingSupabaseClient: () => currentClient };
+        throw new Error("Unexpected comms require: " + spec);
+      });
+
+      const readerDiscussionService = {
+        ...commsMod.exports.stagingReaderDiscussionService,
+        listPublic: async () => publishedComments
+      };
+      let eligibilityCalls = 0;
+      const trackedService = {
+        ...readerDiscussionService,
+        getEligibility: async (storyId) => {
+          eligibilityCalls += 1;
+          return readerDiscussionService.getEligibility(storyId);
+        }
+      };
+
+      const loadUi = (relPath, extra = {}) => {
+        const output = ts.transpileModule(read(relPath), {
+          compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2022,
+            jsx: ts.JsxEmit.ReactJSX
+          }
+        }).outputText;
+        const mod = { exports: {} };
+        new Function("module", "exports", "require", output)(mod, mod.exports, (spec) => {
+          if (spec === "react/jsx-runtime") return jsxRuntime;
+          if (spec === "react") return harness.hooks;
+          if (spec === "react-native") return rn;
+          if (spec === "expo-router") return { useRouter: () => ({ push: (r) => pushedRoutes.push(r) }) };
+          if (spec === "../services") return { services: { readerDiscussion: trackedService } };
+          if (spec === "../theme/AppearanceProvider") return { useAppearance: () => ({ palette }) };
+          if (spec === "../theme/tokens") return tokens;
+          if (Object.prototype.hasOwnProperty.call(extra, spec)) return extra[spec];
+          throw new Error("Unexpected UI require: " + spec);
+        });
+        return mod.exports;
+      };
+
+      const { ReaderDiscussionPanel } = loadUi("src/ui/ReaderDiscussion.tsx");
+      const { ReaderDiscussionSection } = loadUi("src/ui/ReaderDiscussionSignInPrompt.tsx", {
+        "./ReaderDiscussion": { ReaderDiscussionPanel }
+      });
+
+      const tree = await harness.renderAndSettle({
+        type: ReaderDiscussionSection,
+        props: {
+          canonicalStoryId,
+          discussionService: trackedService,
+          Panel: ReaderDiscussionPanel
+        }
+      });
+      const text = harness.flattenText(tree).join(" ");
+      const inputs = harness.findNodes(tree, (n) => n.type === "TextInput");
+      const pressables = harness.findNodes(tree, (n) => n.type === "Pressable");
+      const signInButton = pressables.find((n) => harness.flattenText(n).includes("Sign in"));
+      return { tree, text, inputs, pressables, signInButton, pushedRoutes, eligibilityCalls };
+    } finally {
+      console.warn = originalWarn;
+    }
+  }
+
+  // 1. Anonymous visitor: public comments visible, single sign-in prompt, NO duplicate blocked text, NO write inputs, 1 eligibility check
+  const anon = await renderScenario({ session: null, rpcImpl: async () => { throw new Error("RPC must not run anonymously"); } });
+  assert.match(anon.text, /Dr Tendai Moyo/);
+  assert.match(anon.text, /Important update on district clinic stocks\./);
+  assert.match(anon.text, /Sign in to join the discussion\./);
+  assert.doesNotMatch(anon.text, /Commenting is currently unavailable for this account or story\./);
+  assert.equal(anon.inputs.length, 0);
+  assert.equal(anon.pressables.length, 1);
+  assert.ok(anon.signInButton);
+  anon.signInButton.props.onPress();
+  assert.deepEqual(anon.pushedRoutes, ["/account-access"]);
+  assert.equal(anon.eligibilityCalls, 1);
+
+  // 2. Authenticated eligible visitor: renders composer via frozen ReaderDiscussionPanel without anonymous banner
+  const eligible = await renderScenario({
+    session: { user: { id: "reader-1" } },
+    rpcImpl: async () => ({
+      data: { status: "allowed", reason: "active_member", profile_id: "prof-1", published_comment_count: 2 },
+      error: null
+    })
+  });
+  assert.match(eligible.text, /Dr Tendai Moyo/);
+  assert.match(eligible.text, /Add a comment/);
+  assert.match(eligible.text, /Submit/);
+  assert.doesNotMatch(eligible.text, /Sign in to join the discussion\./);
+  assert.equal(eligible.inputs.length, 1);
+
+  // 3. Authenticated ineligible visitor: delegates to frozen panel, zero anonymous sign-in CTA
+  const ineligible = await renderScenario({
+    session: { user: { id: "reader-2" } },
+    rpcImpl: async () => ({
+      data: { status: "blocked", reason: "comment_privilege_restricted", profile_id: "prof-2", published_comment_count: 0 },
+      error: null
+    })
+  });
+  assert.match(ineligible.text, /Commenting is currently unavailable for this account or story\./);
+  assert.doesNotMatch(ineligible.text, /Sign in to join the discussion\./);
+  assert.equal(ineligible.inputs.length, 0);
+
+  // 4. Expired or revoked session (HTTP 401 / SQL 42501): degrades to single sign-in prompt with public reading
+  const expired = await renderScenario({
+    session: { user: { id: "expired-user" } },
+    rpcImpl: async () => ({
+      data: null,
+      error: { code: "42501", status: 401, message: "permission denied for function reader_comment_eligibility" }
+    })
+  });
+  assert.match(expired.text, /Important update on district clinic stocks\./);
+  assert.match(expired.text, /Sign in to join the discussion\./);
+  assert.doesNotMatch(expired.text, /Commenting is currently unavailable for this account or story\./);
+  assert.doesNotMatch(expired.text, /permission denied|reader_comment_eligibility/i);
+  assert.equal(expired.inputs.length, 0);
+  assert.equal(expired.eligibilityCalls, 1);
+
+  // 5. Unexpected backend error (HTTP 500): clean unavailable notice without SQL leaks or write controls
+  const failed = await renderScenario({
+    session: { user: { id: "reader-3" } },
+    rpcImpl: async () => ({
+      data: null,
+      error: { code: "XX000", status: 500, message: "internal relation reader_comment_eligibility failure" }
+    })
+  });
+  assert.match(failed.text, /Discussion is temporarily unavailable\./);
+  assert.doesNotMatch(failed.text, /reader_comment_eligibility|internal relation|permission denied/i);
+  assert.doesNotMatch(failed.text, /Sign in to join the discussion\./);
+  assert.equal(failed.inputs.length, 0);
+  assert.equal(failed.pressables.length, 0);
+
+  // 6. Non-canonical article (null canonicalStoryId): preserves frozen unavailable state
+  const nonCanonical = await renderScenario({
+    session: null,
+    canonicalStoryId: null,
+    rpcImpl: async () => { throw new Error("RPC must not run"); }
+  });
+  assert.match(nonCanonical.text, /Discussion isn't available for this article yet\./);
+  assert.doesNotMatch(nonCanonical.text, /Sign in to join the discussion\./);
+
+  // 7. Article route uses coordinated ReaderDiscussionSection (no side-by-side duplicate siblings)
+  const articleSrc = read("app/article/[id].tsx");
+  assert.match(articleSrc, /<ReaderDiscussionSection canonicalStoryId=\{story\.canonicalStoryId\} Panel=\{ReaderDiscussionPanel\} \/>/);
+  assert.doesNotMatch(articleSrc, /<ReaderDiscussionSignInPrompt\b/);
 });
