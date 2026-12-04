@@ -45,7 +45,7 @@ on:
 
 jobs:
   reader-product:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       CI: "true"
@@ -160,7 +160,6 @@ jobs:
         continue-on-error: true
         run: node scripts/web/verify-r4-initial-html-evidence.mjs --out r4-prejs-evidence
       - name: Install Playwright Chromium for real-React runtime
-        continue-on-error: true
         run: npx playwright install --with-deps chromium
       - id: real_react19
         name: Real React 19.2.3 Chromium pending-eligibility runtime
