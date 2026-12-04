@@ -81,7 +81,14 @@ import type {
   NewsroomCampaignStatus,
   NewsroomContactSegment,
   NewsroomCampaignCreateInput,
+  NewsroomCampaignDispatchResult,
   NewsroomCampaignPrepareSendResult,
+  CorrespondenceChannelSummary,
+  CorrespondenceThreadItem,
+  CorrespondenceMessageItem,
+  CorrespondenceTemplateItem,
+  CorrespondenceProviderHealth,
+  CorrespondenceReplyResult,
   NewsroomPushAlert,
   NewsroomPushAlertCategory,
   NewsroomPushAlertCreateInput,
@@ -302,6 +309,15 @@ export interface NewsroomCommunicationService {
   postThreadMessage(threadId: string, body: string, parentMessageId?: string | null, mentionStaffIds?: string[]): Promise<string>;
   markThreadRead(threadId: string): Promise<void>;
   listAnnouncements(): Promise<NewsroomAnnouncement[]>;
+  publishAnnouncement?(input: {
+    title: string;
+    body: string;
+    audienceScope: "all_staff" | "desk";
+    deskId?: string | null;
+    priority?: "normal" | "high" | "urgent";
+    requiresAck?: boolean;
+    expiresAt?: string | null;
+  }): Promise<string>;
 }
 
 export interface CommentModerationService {
@@ -419,6 +435,26 @@ export interface NewsroomCampaignService {
   createCampaign(input: NewsroomCampaignCreateInput): Promise<string>;
   approveCampaign(campaignId: string): Promise<void>;
   prepareSend(campaignId: string): Promise<NewsroomCampaignPrepareSendResult>;
+  dispatchCampaign?(campaignId: string): Promise<NewsroomCampaignDispatchResult>;
+}
+
+export interface NewsroomCorrespondenceService {
+  listChannels(): Promise<CorrespondenceChannelSummary[]>;
+  listThreads(options?: {
+    queueKey?: string | null;
+    status?: string | null;
+    limit?: number;
+  }): Promise<CorrespondenceThreadItem[]>;
+  listMessages(threadId: string): Promise<CorrespondenceMessageItem[]>;
+  listTemplates(): Promise<CorrespondenceTemplateItem[]>;
+  assignThread(threadId: string, staffProfileId: string): Promise<string>;
+  closeThread(threadId: string): Promise<void>;
+  getProviderHealth(): Promise<CorrespondenceProviderHealth>;
+  sendReply(input: {
+    threadId: string;
+    bodyText: string;
+    subject?: string | null;
+  }): Promise<CorrespondenceReplyResult>;
 }
 
 export interface NewsroomPushAlertService {
@@ -607,6 +643,7 @@ export interface HealthTimesServices {
   newsroomLive: NewsroomLiveCoverageService;
   newsroomSocial: NewsroomSocialService;
   newsroomCampaigns: NewsroomCampaignService;
+  newsroomCorrespondence?: NewsroomCorrespondenceService;
   newsroomPushAlerts: NewsroomPushAlertService;
   newsroomWhatsApp: NewsroomWhatsAppService;
   newsroomIntelligence: NewsroomIntelligenceService;

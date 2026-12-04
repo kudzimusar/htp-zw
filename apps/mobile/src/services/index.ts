@@ -13,6 +13,7 @@ import { stagingNewsroomVideoService } from "./newsroom-video";
 import { stagingNewsroomLiveCoverageService } from "./newsroom-live";
 import { stagingNewsroomSocialService } from "./newsroom-social";
 import { stagingNewsroomCampaignService } from "./newsroom-campaigns";
+import { stagingNewsroomCorrespondenceService } from "./newsroom-correspondence";
 import { stagingNewsroomPushAlertService } from "./newsroom-push-alerts";
 import { stagingNewsroomWhatsAppService } from "./newsroom-whatsapp";
 import { stagingNewsroomIntelligenceService } from "./newsroom-intelligence";
@@ -97,6 +98,7 @@ function buildServices(): HealthTimesServices {
       newsroomLive: stagingNewsroomLiveCoverageService,
       newsroomSocial: stagingNewsroomSocialService,
       newsroomCampaigns: stagingNewsroomCampaignService,
+      newsroomCorrespondence: stagingNewsroomCorrespondenceService,
       newsroomPushAlerts: stagingNewsroomPushAlertService,
       newsroomWhatsApp: stagingNewsroomWhatsAppService,
       newsroomIntelligence: stagingNewsroomIntelligenceService,

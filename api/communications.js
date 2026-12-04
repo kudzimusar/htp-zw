@@ -17,6 +17,8 @@ function config() {
     replyDomain: process.env.COM01_REPLY_DOMAIN || '',
     inboundSecret: process.env.COM01_INBOUND_WEBHOOK_SECRET || '',
     brevoApiKey: process.env.BREVO_API_KEY || '',
+    brevoSenderEmail: process.env.COM01_BREVO_SENDER_EMAIL || '',
+    brevoSenderName: process.env.COM01_BREVO_SENDER_NAME || 'HealthTimes',
     brevoWebhookToken: process.env.COM01_BREVO_WEBHOOK_TOKEN || '',
     brevoListNewsletter: process.env.COM01_BREVO_LIST_NEWSLETTER || '',
     brevoListBreaking: process.env.COM01_BREVO_LIST_BREAKING_NEWS || '',
@@ -77,6 +79,7 @@ function rateLimit(req, action) {
   const spec = {
     signup: [20, 60 * 60_000],
     reply: [60, 60_000],
+    sendCampaign: [20, 60 * 60_000],
     inbound: [180, 60_000],
     resendWebhook: [300, 60_000],
     brevoWebhook: [300, 60_000]
@@ -161,8 +164,25 @@ async function rpc(name, args, { token, service = false } = {}) {
   });
 }
 
+function extractBearerAuthToken(req) {
+  const match = String(req.headers.authorization || '').match(/^Bearer\s+([A-Za-z0-9._-]+)$/i);
+  return match ? match[1] : '';
+}
+
+function isBearerClientOptIn(req) {
+  return String(req.headers['x-htp-client'] || '') === 'newsroom-bearer-v1';
+}
+
 async function requireStaffToken(req) {
-  const token = parseCookies(req)[COOKIE_ACCESS];
+  const bearerOptIn = isBearerClientOptIn(req);
+  if (bearerOptIn && req.method === 'POST' && (!req.headers.origin || !sameOrigin(req))) {
+    const error = new Error('Origin check failed.');
+    error.status = 403;
+    throw error;
+  }
+  const bearerToken = extractBearerAuthToken(req);
+  const cookieToken = parseCookies(req)[COOKIE_ACCESS];
+  const token = bearerOptIn ? bearerToken : (cookieToken || (req.method === 'GET' ? bearerToken : ''));
   if (!token) {
     const error = new Error('Authentication required.');
     error.status = 401;
@@ -371,6 +391,119 @@ async function syncBrevoContact(email, purpose, contactId) {
   return { ok: true, provider: 'brevo', providerContactId: data.id || null, listId };
 }
 
+function escapeHtmlText(text) {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+async function recordCampaignResult(campaignId, providerCampaignId, status, errorMessage) {
+  await rpc('communications_record_campaign_result', {
+    p_campaign_id: campaignId,
+    p_provider_campaign_id: providerCampaignId || null,
+    p_status: status,
+    p_error: errorMessage ? String(errorMessage).slice(0, 1000) : null
+  }, { service: true });
+}
+
+async function sendBrevoCampaign(prepared) {
+  const c = config();
+  const campaignId = String(prepared && prepared.campaign_id ? prepared.campaign_id : '');
+  if (!c.brevoApiKey || !c.brevoSenderEmail) {
+    const missing = [
+      !c.brevoApiKey && 'BREVO_API_KEY',
+      !c.brevoSenderEmail && 'COM01_BREVO_SENDER_EMAIL'
+    ].filter(Boolean).join(',');
+    try {
+      await recordCampaignResult(campaignId, null, 'failed', 'Brevo campaign sending is not configured: ' + missing);
+    } catch {}
+    const error = new Error('Brevo campaign sending is not configured: ' + missing);
+    error.status = 503;
+    throw error;
+  }
+
+  const listId = Number(prepared.brevo_list_id);
+  if (!Number.isInteger(listId) || listId <= 0) {
+    try {
+      await recordCampaignResult(campaignId, null, 'failed', 'Invalid Brevo destination list ID.');
+    } catch {}
+    const error = new Error('Invalid Brevo destination list ID.');
+    error.status = 400;
+    throw error;
+  }
+
+  await recordCampaignResult(campaignId, null, 'sending', null);
+
+  const htmlContent = (typeof prepared.html_content === 'string' && prepared.html_content.trim())
+    ? prepared.html_content
+    : ('<p>' + escapeHtmlText(prepared.text_content || prepared.subject || '') + '</p>');
+
+  const createPayload = {
+    name: String(prepared.name || 'HealthTimes Campaign').slice(0, 180),
+    subject: String(prepared.subject || 'HealthTimes Update').slice(0, 200),
+    sender: {
+      name: c.brevoSenderName || 'HealthTimes',
+      email: c.brevoSenderEmail
+    },
+    type: 'classic',
+    htmlContent,
+    recipients: { listIds: [listId] }
+  };
+
+  const createRes = await fetch('https://api.brevo.com/v3/emailCampaigns', {
+    method: 'POST',
+    headers: {
+      'api-key': c.brevoApiKey,
+      'Content-Type': 'application/json',
+      accept: 'application/json'
+    },
+    body: JSON.stringify(createPayload)
+  });
+  const createRaw = await createRes.text();
+  let createData = {};
+  try { createData = createRaw ? JSON.parse(createRaw) : {}; } catch { createData = { raw: createRaw }; }
+
+  if (!createRes.ok || createData.id === undefined || createData.id === null) {
+    const reason = createData.message || createData.code || ('Brevo campaign create HTTP ' + createRes.status);
+    await recordCampaignResult(campaignId, null, 'failed', reason);
+    const error = new Error('Newsletter provider campaign creation failed.');
+    error.status = 502;
+    error.provider = reason;
+    throw error;
+  }
+
+  const providerCampaignId = String(createData.id);
+  const sendRes = await fetch('https://api.brevo.com/v3/emailCampaigns/' + encodeURIComponent(providerCampaignId) + '/sendNow', {
+    method: 'POST',
+    headers: {
+      'api-key': c.brevoApiKey,
+      accept: 'application/json'
+    }
+  });
+  if (!sendRes.ok) {
+    const sendRaw = await sendRes.text();
+    let sendData = {};
+    try { sendData = sendRaw ? JSON.parse(sendRaw) : {}; } catch { sendData = { raw: sendRaw }; }
+    const reason = sendData.message || sendData.code || ('Brevo sendNow HTTP ' + sendRes.status);
+    await recordCampaignResult(campaignId, providerCampaignId, 'failed', reason);
+    const error = new Error('Newsletter provider dispatch failed.');
+    error.status = 502;
+    error.provider = reason;
+    throw error;
+  }
+
+  await recordCampaignResult(campaignId, providerCampaignId, 'sent', null);
+  return {
+    provider: 'brevo',
+    providerCampaignId,
+    status: 'sent',
+    eligibleCount: Number(prepared.eligible_count || 0),
+    noConsentCount: Number(prepared.no_consent_count || 0),
+    suppressedCount: Number(prepared.suppressed_count || 0)
+  };
+}
+
 function providerHealth() {
   const c = config();
   return {
@@ -382,6 +515,8 @@ function providerHealth() {
     },
     brevo: {
       configured: Boolean(c.brevoApiKey),
+      senderConfigured: Boolean(c.brevoSenderEmail),
+      campaignSendConfigured: Boolean(c.brevoApiKey && c.brevoSenderEmail),
       webhookVerificationConfigured: Boolean(c.brevoWebhookToken),
       newsletterListConfigured: Boolean(c.brevoListNewsletter),
       breakingNewsListConfigured: Boolean(c.brevoListBreaking),
@@ -590,7 +725,13 @@ async function handle(req, res) {
     }
 
     if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'POST required.' });
-    if (!requireCsrf(req)) return json(res, 403, { ok: false, error: 'Request integrity check failed.' });
+    if (isBearerClientOptIn(req)) {
+      if (!req.headers.origin || !sameOrigin(req)) {
+        return json(res, 403, { ok: false, error: 'Origin check failed.' });
+      }
+    } else if (!requireCsrf(req)) {
+      return json(res, 403, { ok: false, error: 'Request integrity check failed.' });
+    }
 
     if (action === 'reply') {
       const prepared = await rpc('communications_prepare_reply', {
@@ -602,6 +743,18 @@ async function handle(req, res) {
       prepared.body_text = String(body.bodyText || '');
       const send = await sendResendReply(prepared);
       return json(res, 200, { ok: true, messageId: prepared.message_id, send });
+    }
+
+    if (action === 'sendCampaign') {
+      const campaignId = String(body.campaignId || '').trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(campaignId)) {
+        return json(res, 400, { ok: false, error: 'Valid canonical campaign UUID is required.' });
+      }
+      const prepared = await rpc('communications_prepare_campaign_send', {
+        p_campaign_id: campaignId
+      }, { token });
+      const send = await sendBrevoCampaign(prepared);
+      return json(res, 200, { ok: true, campaignId: prepared.campaign_id, ...send });
     }
 
     return json(res, 400, { ok: false, error: 'Unknown communications action.' });

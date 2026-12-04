@@ -2580,6 +2580,111 @@ export interface NewsroomCampaignPrepareSendResult {
   suppressedCount: number;
 }
 
+export interface NewsroomCampaignDispatchResult {
+  campaignId: string;
+  provider: "brevo";
+  providerCampaignId: string;
+  status: "sent" | "failed" | "sending";
+  eligibleCount: number;
+  noConsentCount: number;
+  suppressedCount: number;
+}
+
+export type CommunicationQueueKey =
+  | "newsroom"
+  | "tips"
+  | "corrections"
+  | "advertising"
+  | "subscriptions"
+  | "support"
+  | "privacy"
+  | "press";
+
+export interface CorrespondenceChannelSummary {
+  id: string;
+  key: string;
+  displayName: string;
+  queueScope: CommunicationQueueKey | string;
+  channelType: string;
+  inboundIdentity: string | null;
+  outboundIdentity: string | null;
+  provider: string | null;
+  environment: string;
+  status: string;
+}
+
+export interface CorrespondenceThreadItem {
+  id: string;
+  channelId: string | null;
+  queueKey: CommunicationQueueKey | string;
+  contactId: string;
+  contactEmail: string | null;
+  contactName: string | null;
+  subject: string;
+  status: string;
+  priority: string;
+  assignedStaffId: string | null;
+  linkedStoryId: string | null;
+  lastMessageAt: string | null;
+  closedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CorrespondenceMessageItem {
+  id: string;
+  threadId: string;
+  direction: "inbound" | "outbound" | string;
+  messageKind: string;
+  provider: string | null;
+  providerMessageId: string | null;
+  senderEmail: string | null;
+  recipientEmails: string[];
+  subject: string | null;
+  bodyText: string | null;
+  status: string;
+  createdByStaffId: string | null;
+  sentAt: string | null;
+  createdAt: string;
+}
+
+export interface CorrespondenceTemplateItem {
+  id: string;
+  key: string;
+  name: string;
+  purpose: string;
+  subjectTemplate: string;
+  bodyTextTemplate: string;
+  active: boolean;
+}
+
+export interface CorrespondenceProviderHealth {
+  resend: {
+    configured: boolean;
+    senderConfigured: boolean;
+    webhookVerificationConfigured: boolean;
+    replyDomainConfigured: boolean;
+  };
+  brevo: {
+    configured: boolean;
+    senderConfigured?: boolean;
+    campaignSendConfigured?: boolean;
+    webhookVerificationConfigured: boolean;
+    newsletterListConfigured: boolean;
+    breakingNewsListConfigured: boolean;
+    marketingListConfigured: boolean;
+  };
+  cloudflareInbound: {
+    configured: boolean;
+  };
+}
+
+export interface CorrespondenceReplyResult {
+  messageId: string;
+  provider: "resend";
+  providerMessageId: string;
+}
+
 export function validateCampaignCreateInput(
   input: unknown
 ): { valid: boolean; error?: string } {

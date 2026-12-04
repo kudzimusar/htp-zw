@@ -58,7 +58,20 @@ export const HEALTH_TIMES_CAPABILITIES = [
   "finance.statement.view",
   "finance.settings.manage",
   "commercial.order.create",
-  "commercial.order.approve"
+  "commercial.order.approve",
+  "communications.view",
+  "communications.reply",
+  "communications.send",
+  "communications.assign",
+  "communications.close",
+  "communications.manage_channels",
+  "communications.manage_templates",
+  "communications.manage_contacts",
+  "communications.manage_consent",
+  "communications.queue.editorial",
+  "communications.queue.commercial",
+  "communications.queue.support",
+  "communications.queue.privacy"
 ] as const;
 
 export type HealthTimesCapability = (typeof HEALTH_TIMES_CAPABILITIES)[number];
@@ -81,6 +94,20 @@ export const PUSH_DESK_CAPABILITIES = [
   "distribution.manage",
   "story.publish"
 ] as const satisfies readonly HealthTimesCapability[];
+
+export const CORRESPONDENCE_DESK_CAPABILITIES = [
+  "communications.view",
+  "communications.reply",
+  "communications.assign",
+  "communications.close"
+] as const satisfies readonly HealthTimesCapability[];
+
+export function hasCorrespondenceDeskAccess(
+  snapshot: AuthorizationSnapshot | null | undefined
+): boolean {
+  if (!snapshot) return false;
+  return hasAnyServerCapability(snapshot, CORRESPONDENCE_DESK_CAPABILITIES);
+}
 
 export const FINANCE_DESK_CAPABILITIES = [
   "finance.view",
@@ -130,7 +157,8 @@ export const AUDIENCE_DESK_CAPABILITIES = [
   "marketing.create",
   "marketing.approve",
   "marketing.send",
-  "distribution.manage"
+  "distribution.manage",
+  "communications.view"
 ] as const satisfies readonly HealthTimesCapability[];
 
 export const EXECUTIVE_DESK_CAPABILITIES = [

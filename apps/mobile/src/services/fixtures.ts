@@ -17,6 +17,7 @@ import type {
   NewsroomLiveCoverageService,
   NewsroomSocialService,
   NewsroomCampaignService,
+  NewsroomCorrespondenceService,
   NewsroomPushAlertService,
   NewsroomWhatsAppService,
   NewsroomIntelligenceService,
@@ -346,7 +347,8 @@ const newsroomCommunicationService: NewsroomCommunicationService = {
   async listThreadMessages() { return []; },
   async postThreadMessage() { throw new Error("Server-authorized Newsroom communication is unavailable in fixture mode."); },
   async markThreadRead() { throw new Error("Server-authorized Newsroom communication is unavailable in fixture mode."); },
-  async listAnnouncements() { return []; }
+  async listAnnouncements() { return []; },
+  async publishAnnouncement() { throw new Error("Server-authorized Newsroom communication is unavailable in fixture mode."); }
 };
 
 const commentModerationService: CommentModerationService = {
@@ -571,6 +573,39 @@ const fixtureNewsroomCampaignService: NewsroomCampaignService = {
   },
   async prepareSend() {
     throw new Error(FAIL_CLOSED_CAMPAIGN_MESSAGE);
+  },
+  async dispatchCampaign() {
+    throw new Error(FAIL_CLOSED_CAMPAIGN_MESSAGE);
+  }
+};
+
+const FAIL_CLOSED_CORRESPONDENCE_MESSAGE =
+  "External correspondence mutations are disabled in fixture mode. Staging or production server connection required.";
+
+const fixtureNewsroomCorrespondenceService: NewsroomCorrespondenceService = {
+  async listChannels() {
+    return [];
+  },
+  async listThreads() {
+    return [];
+  },
+  async listMessages() {
+    return [];
+  },
+  async listTemplates() {
+    return [];
+  },
+  async assignThread() {
+    throw new Error(FAIL_CLOSED_CORRESPONDENCE_MESSAGE);
+  },
+  async closeThread() {
+    throw new Error(FAIL_CLOSED_CORRESPONDENCE_MESSAGE);
+  },
+  async getProviderHealth() {
+    throw new Error(FAIL_CLOSED_CORRESPONDENCE_MESSAGE);
+  },
+  async sendReply() {
+    throw new Error(FAIL_CLOSED_CORRESPONDENCE_MESSAGE);
   }
 };
 
@@ -1474,6 +1509,7 @@ export const fixtureServices: HealthTimesServices = {
   newsroomLive: fixtureNewsroomLiveCoverageService,
   newsroomSocial: fixtureNewsroomSocialService,
   newsroomCampaigns: fixtureNewsroomCampaignService,
+  newsroomCorrespondence: fixtureNewsroomCorrespondenceService,
   newsroomPushAlerts: fixtureNewsroomPushAlertService,
   newsroomWhatsApp: fixtureNewsroomWhatsAppService,
   newsroomIntelligence: fixtureNewsroomIntelligenceService,
