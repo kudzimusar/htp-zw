@@ -152,8 +152,11 @@ function createStatefulMockBackend({
   failCreateMode = null,
   failCreateStageCount = 0,
   failSendNowCount = 0,
+  sendNowFaultMode = null,
+  brevoAcceptsBeforeFault = false,
   failFinalStageCount = 0,
-  pauseAfterProviderCreated = null
+  pauseAfterProviderCreated = null,
+  onBeforeSendNow = null
 } = {}) {
   let campaignState = {
     campaign_id: VALID_CAMPAIGN_ID,
@@ -170,6 +173,8 @@ function createStatefulMockBackend({
     attempt_id: null,
     lease_active: false,
     lease_expires_at: 0,
+    send_intent_recorded: false,
+    allow_send_now: true,
     snapshot_hash: crypto.createHash("sha256").update(eligibleEmails.slice().sort().join(",")).digest("hex"),
     snapshot_list_id: null,
     provider_send_state: null,
@@ -182,9 +187,12 @@ function createStatefulMockBackend({
   let nextCampaignId = 9000;
   let createStageRemainingFailures = failCreateStageCount;
   let sendNowRemainingFailures = failSendNowCount;
+  let sendNowFaultUsed = false;
   let finalStageRemainingFailures = failFinalStageCount;
   let recipientCallCount = 0;
+  let commitIntentCallCount = 0;
   let pausedOnce = false;
+  let sendNowHookedOnce = false;
   const brevoLists = new Map(
     Object.entries(brevoListMemberships).map(([id, list]) => [String(id), new Set(list)])
   );
@@ -206,22 +214,40 @@ function createStatefulMockBackend({
       const leaseIsLive = campaignState.lease_active && campaignState.lease_expires_at > now;
 
       if (campaignState.status === "sent") {
-        return Response.json({ ...campaignState, outcome: "already_sent" });
+        return Response.json({ ...campaignState, allow_send_now: false, send_intent_recorded: true, outcome: "already_sent" });
       }
       if (campaignState.status === "sending" && leaseIsLive) {
         return Response.json({ code: "55P03", message: "CAMPAIGN_DISPATCH_IN_PROGRESS" }, { status: 409 });
       }
       if (
-        campaignState.provider_send_state === "manual_reconciliation_required" ||
+        (!campaignState.send_intent_recorded && campaignState.provider_send_state === "manual_reconciliation_required") ||
         (campaignState.status === "sending" &&
           campaignState.provider_send_state === "provider_creating" &&
           !campaignState.provider_campaign_id &&
-          !leaseIsLive)
+          !leaseIsLive) ||
+        (campaignState.send_intent_recorded && !campaignState.provider_campaign_id)
       ) {
         campaignState.status = "failed";
         campaignState.provider_send_state = "manual_reconciliation_required";
         campaignState.lease_active = false;
-        return Response.json({ ...campaignState, outcome: "manual_reconciliation_required" });
+        return Response.json({ ...campaignState, allow_send_now: false, outcome: "manual_reconciliation_required" });
+      }
+      if (
+        (campaignState.status === "failed" || (campaignState.status === "sending" && !leaseIsLive)) &&
+        campaignState.provider_campaign_id &&
+        campaignState.send_intent_recorded
+      ) {
+        if (campaignState.idempotency_key && campaignState.idempotency_key !== idem) {
+          return Response.json({ code: "55P03", message: "CAMPAIGN_DISPATCH_RECONCILIATION_KEY_MISMATCH" }, { status: 409 });
+        }
+        campaignState.fencing_token += 1;
+        campaignState.attempt_id = crypto.randomUUID();
+        campaignState.lease_active = true;
+        campaignState.lease_expires_at = now + 120_000;
+        campaignState.status = "sending";
+        campaignState.allow_send_now = false;
+        trace.push({ op: "sql_reconcile_readonly_claim", idem, fencing_token: campaignState.fencing_token });
+        return Response.json({ ...campaignState, outcome: "reconcile_readonly" });
       }
       if (
         (campaignState.status === "failed" || (campaignState.status === "sending" && !leaseIsLive)) &&
@@ -235,6 +261,7 @@ function createStatefulMockBackend({
         campaignState.lease_active = true;
         campaignState.lease_expires_at = now + 120_000;
         campaignState.status = "sending";
+        campaignState.allow_send_now = true;
         trace.push({ op: "sql_reconcile_claim", idem, fencing_token: campaignState.fencing_token });
         return Response.json({ ...campaignState, outcome: "reconcile_existing" });
       }
@@ -244,6 +271,8 @@ function createStatefulMockBackend({
       campaignState.lease_expires_at = now + 120_000;
       campaignState.status = "sending";
       campaignState.idempotency_key = idem;
+      campaignState.send_intent_recorded = false;
+      campaignState.allow_send_now = true;
       campaignState.provider_send_state = "claimed";
       trace.push({ op: "sql_claim", idem, fencing_token: campaignState.fencing_token });
       return Response.json({ ...campaignState, outcome: "claimed" });
@@ -261,7 +290,7 @@ function createStatefulMockBackend({
         return Response.json({ code: "40001", message: "STALE_DISPATCH_FENCE" }, { status: 409 });
       }
       const driftActive = typeof shouldTriggerDrift === "function"
-        ? shouldTriggerDrift({ recipientCallCount, stageHistory, trace, campaignState })
+        ? shouldTriggerDrift({ recipientCallCount, commitIntentCallCount, stageHistory, trace, campaignState })
         : triggerEligibilityDrift;
       if (driftActive) {
         return Response.json({ code: "40001", message: "ELIGIBILITY_DRIFT_DETECTED" }, { status: 409 });
@@ -273,6 +302,46 @@ function createStatefulMockBackend({
         snapshot_hash: campaignState.snapshot_hash,
         eligible_emails: eligibleEmails,
         excluded_emails: excludedEmails
+      });
+    }
+
+    if (url.endsWith("/rest/v1/rpc/communications_commit_campaign_send_intent")) {
+      commitIntentCallCount += 1;
+      const now = Date.now();
+      if (
+        body.p_fencing_token !== campaignState.fencing_token ||
+        !campaignState.lease_active ||
+        campaignState.lease_expires_at <= now ||
+        campaignState.status !== "sending"
+      ) {
+        return Response.json({ code: "40001", message: "STALE_DISPATCH_FENCE" }, { status: 409 });
+      }
+      if (campaignState.send_intent_recorded) {
+        return Response.json({ code: "40001", message: "SEND_INTENT_ALREADY_RECORDED" }, { status: 409 });
+      }
+      const driftActive = typeof shouldTriggerDrift === "function"
+        ? shouldTriggerDrift({ recipientCallCount, commitIntentCallCount, stageHistory, trace, campaignState, inCommitIntent: true })
+        : triggerEligibilityDrift;
+      if (driftActive) {
+        return Response.json({ code: "40001", message: "ELIGIBILITY_DRIFT_DETECTED" }, { status: 409 });
+      }
+      campaignState.send_intent_recorded = true;
+      campaignState.provider_send_state = "send_intent_recorded";
+      stageHistory.push({
+        status: "sending",
+        stage: "send_intent_recorded",
+        providerCampaignId: body.p_provider_campaign_id,
+        snapshotListId: body.p_snapshot_list_id,
+        fencingToken: body.p_fencing_token
+      });
+      trace.push({ op: "sql_commit_send_intent", providerCampaignId: body.p_provider_campaign_id, fencing_token: body.p_fencing_token });
+      return Response.json({
+        committed: true,
+        campaign_id: VALID_CAMPAIGN_ID,
+        provider_campaign_id: body.p_provider_campaign_id,
+        fencing_token: body.p_fencing_token,
+        provider_send_state: "send_intent_recorded",
+        send_intent_recorded: true
       });
     }
 
@@ -310,7 +379,7 @@ function createStatefulMockBackend({
         if (
           body.p_status === "sent" ||
           body.p_status === "failed" ||
-          ["aborted_consent_drift", "manual_reconciliation_required", "send_failed", "failed"].includes(body.p_provider_send_state)
+          ["send_outcome_uncertain", "aborted_consent_drift", "manual_reconciliation_required", "send_failed", "failed"].includes(body.p_provider_send_state)
         ) {
           campaignState.lease_active = false;
         }
@@ -381,12 +450,24 @@ function createStatefulMockBackend({
 
     const sendNowMatch = url.match(/^https:\/\/api\.brevo\.com\/v3\/emailCampaigns\/([^/]+)\/sendNow$/);
     if (sendNowMatch) {
+      if (!sendNowHookedOnce && typeof onBeforeSendNow === "function") {
+        sendNowHookedOnce = true;
+        await onBeforeSendNow({ campaignState, id: sendNowMatch[1] });
+      }
       trace.push({ op: "brevo_send_now", id: sendNowMatch[1] });
+      const c = brevoCampaigns.get(sendNowMatch[1]);
+      if (sendNowFaultMode && !sendNowFaultUsed) {
+        sendNowFaultUsed = true;
+        if (brevoAcceptsBeforeFault && c) c.status = "sent";
+        if (sendNowFaultMode === "timeout") {
+          throw new TypeError("Socket timeout after Brevo sendNow submission");
+        }
+        return Response.json({ message: "Brevo gateway 503" }, { status: 503 });
+      }
       if (sendNowRemainingFailures > 0) {
         sendNowRemainingFailures -= 1;
         return Response.json({ message: "Brevo temporary 503" }, { status: 503 });
       }
-      const c = brevoCampaigns.get(sendNowMatch[1]);
       if (c) c.status = "sent";
       return new Response(null, { status: 204 });
     }
@@ -559,8 +640,9 @@ test("P0-COM-166-02: concurrent dispatch produces single send, replay is no-op, 
     assert.equal(concBackend.trace.length, beforeLen);
   })();
 
-  // Case B: Create succeeds, sendNow fails (503 -> 502); retry reconciles existing draft without creating a 2nd campaign
-  const sendFailBackend = createStatefulMockBackend({ failSendNowCount: 1 });
+  // Case B (R4-01/R4-03): Create succeeds, sendNow returns HTTP 503 uncertain failure AFTER send_intent_recorded ->
+  // retry when remote remains 'draft' holds at 409 manualReviewRequired with ZERO second sendNow; retry after remote 'sent' reconciles cleanly without resending.
+  const sendFailBackend = createStatefulMockBackend({ sendNowFaultMode: "503", brevoAcceptsBeforeFault: false });
   await withCommunicationsEnv(BASE_BREVO_ENV, sendFailBackend.fetchHandler, async () => {
     const first = await invokeApi({
       url: "/api/communications?action=sendCampaign",
@@ -571,11 +653,15 @@ test("P0-COM-166-02: concurrent dispatch produces single send, replay is no-op, 
       },
       body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "retry-send-1" }
     });
-    assert.equal(first.status, 502);
+    assert.equal(first.status, 503);
     assert.equal(first.json.reconciliationRequired, true);
+    assert.equal(first.json.manualReviewRequired, true);
+    assert.equal(first.json.sendIntentRecorded, true);
     assert.equal(first.json.providerCampaignId, "9001");
+    assert.equal(sendFailBackend.trace.filter((t) => t.op === "brevo_send_now").length, 1);
 
-    const retry = await invokeApi({
+    // R4-D: Remote still shows 'draft' -> hold manually (409), NEVER re-sendNow
+    const draftRetry = await invokeApi({
       url: "/api/communications?action=sendCampaign",
       headers: {
         origin: "https://healthtimes-staging.vercel.app",
@@ -584,12 +670,28 @@ test("P0-COM-166-02: concurrent dispatch produces single send, replay is no-op, 
       },
       body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "retry-send-1" }
     });
-    assert.equal(retry.status, 200, JSON.stringify(retry.json));
-    assert.equal(retry.json.reconciled, true);
-    assert.equal(retry.json.providerCampaignId, "9001");
+    assert.equal(draftRetry.status, 409);
+    assert.equal(draftRetry.json.manualReviewRequired, true);
+    assert.equal(draftRetry.json.sendIntentRecorded, true);
+    assert.equal(sendFailBackend.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+
+    // Once Brevo async queue transitions remote status to 'sent', read-only retry reconciles cleanly without resending
+    sendFailBackend.brevoCampaigns.get("9001").status = "sent";
+    const reconciled = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "retry-send-1" }
+    });
+    assert.equal(reconciled.status, 200, JSON.stringify(reconciled.json));
+    assert.equal(reconciled.json.reconciled, true);
+    assert.equal(reconciled.json.providerCampaignId, "9001");
     assert.equal(sendFailBackend.brevoCampaigns.size, 1);
     assert.equal(sendFailBackend.trace.filter((t) => t.op === "brevo_create_campaign").length, 1);
-    assert.equal(sendFailBackend.trace.filter((t) => t.op === "brevo_send_now").length, 2);
+    assert.equal(sendFailBackend.trace.filter((t) => t.op === "brevo_send_now").length, 1);
   })();
 
   // Case C: sendNow succeeds, final DB 'sent' write fails -> returns 503 reconciliationRequired (NO false 200!); retry reconciles with ZERO duplicate sendNow
@@ -862,15 +964,17 @@ test("capabilities, newsroomCorrespondence RPC projection, and dispatchCampaign 
   assert.equal(threads[0].contactName, "Clinic Tipster");
 });
 
-test("R3-02: post-failure retry and pre-sendNow paths re-verify live canonical consent and abort without sendNow", async () => {
-  // Mandatory R3-02 retry scenario: create succeeds, sendNow fails (503->502), consent revoked before retry ->
-  // retry inspects GET /emailCampaigns/{id}, detects live consent drift before sendNow, aborts 409, and sends ZERO sendNow.
+test("R3-02: pre-intent drift on draft recovery and post-create drift before send intent abort without sendNow", async () => {
+  // Case 1 (pre-intent recovery): Worker crashes BEFORE send_intent_recorded (provider_created + failed via stale verify),
+  // then consent is revoked before retry -> retry inspects GET /emailCampaigns/{id}, detects live consent drift before commit_send_intent,
+  // records aborted_consent_drift, aborts 409, and fires ZERO sendNow calls.
   let consentRevoked = false;
-  const retryDriftBackend = createStatefulMockBackend({
-    failSendNowCount: 1,
-    shouldTriggerDrift: () => consentRevoked
+  const preIntentRecoveryDrift = createStatefulMockBackend({
+    shouldTriggerDrift: ({ stageHistory }) =>
+      consentRevoked && stageHistory.some((s) => s.stage === "provider_created")
   });
-  await withCommunicationsEnv(BASE_BREVO_ENV, retryDriftBackend.fetchHandler, async () => {
+  await withCommunicationsEnv(BASE_BREVO_ENV, preIntentRecoveryDrift.fetchHandler, async () => {
+    consentRevoked = true;
     const first = await invokeApi({
       url: "/api/communications?action=sendCampaign",
       headers: {
@@ -880,11 +984,11 @@ test("R3-02: post-failure retry and pre-sendNow paths re-verify live canonical c
       },
       body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r302-retry-drift" }
     });
-    assert.equal(first.status, 502);
-    assert.equal(retryDriftBackend.brevoCampaigns.get("9001").status, "draft");
-    assert.equal(retryDriftBackend.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+    assert.equal(first.status, 409);
+    assert.equal(preIntentRecoveryDrift.getCampaignState().provider_send_state, "aborted_consent_drift");
+    assert.equal(preIntentRecoveryDrift.trace.filter((t) => t.op === "brevo_send_now").length, 0);
 
-    consentRevoked = true;
+    // Re-check retry on remaining draft -> still aborted with 0 sendNow
     const retry = await invokeApi({
       url: "/api/communications?action=sendCampaign",
       headers: {
@@ -896,10 +1000,8 @@ test("R3-02: post-failure retry and pre-sendNow paths re-verify live canonical c
     });
     assert.equal(retry.status, 409);
     assert.match(retry.json.error, /consent or suppression changed/i);
-    assert.equal(retryDriftBackend.getCampaignState().provider_send_state, "aborted_consent_drift");
-    // Retry must NOT have fired a 2nd sendNow
-    assert.equal(retryDriftBackend.trace.filter((t) => t.op === "brevo_send_now").length, 1);
-    assert.equal(retryDriftBackend.brevoCampaigns.get("9001").status, "draft");
+    assert.equal(preIntentRecoveryDrift.getCampaignState().provider_send_state, "aborted_consent_drift");
+    assert.equal(preIntentRecoveryDrift.trace.filter((t) => t.op === "brevo_send_now").length, 0);
   })();
 
   // Initial send path: consent revoked right after POST /v3/emailCampaigns (before sendNow) -> aborts 409 with ZERO sendNow calls
@@ -1123,4 +1225,188 @@ test("R3-05: fetchBrevoListEmails paginates completely and fails closed on count
       );
     }
   )();
+});
+
+test("R4-A..R4-G: durable pre-send intent enforces at-most-once sendNow under barrier race, timeout/5xx, remote draft, and drift", async () => {
+  // R4-A (API barrier race): Worker A passes verify + commits send_intent_recorded, stalls at barrier before POST /sendNow.
+  // Lease expires, Worker B recovers with same key -> gets reconcile_readonly, enters manual hold (409), 0 sendNow calls.
+  // Worker A resumes -> fires 1 sendNow, post-send write fails stale fence -> Worker C reconciles read-only to sent with total 1 sendNow.
+  let barrierHit;
+  const barrierReached = new Promise((r) => { barrierHit = r; });
+  let releaseBarrier;
+  const barrierRelease = new Promise((r) => { releaseBarrier = r; });
+  const r4aBackend = createStatefulMockBackend({
+    onBeforeSendNow: async () => {
+      barrierHit();
+      await barrierRelease;
+    }
+  });
+  await withCommunicationsEnv(BASE_BREVO_ENV, r4aBackend.fetchHandler, async () => {
+    const workerAPromise = invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4a-api-race" }
+    });
+    await barrierReached;
+
+    assert.equal(r4aBackend.getCampaignState().send_intent_recorded, true);
+    assert.equal(r4aBackend.trace.filter((t) => t.op === "brevo_send_now").length, 0);
+
+    r4aBackend.expireLease();
+    const workerB = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4a-api-race" }
+    });
+    assert.equal(workerB.status, 409);
+    assert.equal(workerB.json.manualReviewRequired, true);
+    assert.equal(workerB.json.sendIntentRecorded, true);
+    assert.equal(r4aBackend.trace.filter((t) => t.op === "brevo_send_now").length, 0);
+
+    releaseBarrier();
+    const workerA = await workerAPromise;
+    assert.equal(workerA.status, 409);
+    assert.equal(r4aBackend.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+
+    const workerC = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4a-api-race" }
+    });
+    assert.equal(workerC.status, 200);
+    assert.equal(workerC.json.reconciled, true);
+    assert.equal(workerC.json.status, "sent");
+    assert.equal(r4aBackend.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+  })();
+
+  // R4-B: Network timeout AFTER Brevo accepts sendNow -> holds manual_reconciliation_required (503); retry reconciles read-only to 'sent' (total 1 sendNow)
+  const timeoutAfterAccept = createStatefulMockBackend({ sendNowFaultMode: "timeout", brevoAcceptsBeforeFault: true });
+  await withCommunicationsEnv(BASE_BREVO_ENV, timeoutAfterAccept.fetchHandler, async () => {
+    const first = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4b-timeout" }
+    });
+    assert.equal(first.status, 503);
+    assert.equal(first.json.manualReviewRequired, true);
+    assert.equal(first.json.sendIntentRecorded, true);
+    assert.equal(timeoutAfterAccept.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+
+    const retry = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4b-timeout" }
+    });
+    assert.equal(retry.status, 200);
+    assert.equal(retry.json.reconciled, true);
+    assert.equal(retry.json.status, "sent");
+    assert.equal(timeoutAfterAccept.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+  })();
+
+  // R4-C & R4-D & R4-F: HTTP 503 uncertain when Brevo stays 'draft' -> retries never fire a 2nd sendNow even across repeated same-key calls
+  const uncertain503Draft = createStatefulMockBackend({ sendNowFaultMode: "503", brevoAcceptsBeforeFault: false });
+  await withCommunicationsEnv(BASE_BREVO_ENV, uncertain503Draft.fetchHandler, async () => {
+    const first = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4c-503-uncertain" }
+    });
+    assert.equal(first.status, 503);
+    assert.equal(uncertain503Draft.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+
+    const retry1 = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4c-503-uncertain" }
+    });
+    const retry2 = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4c-503-uncertain" }
+    });
+    assert.equal(retry1.status, 409);
+    assert.equal(retry2.status, 409);
+    assert.equal(retry1.json.manualReviewRequired, true);
+    assert.equal(retry2.json.manualReviewRequired, true);
+    assert.equal(uncertain503Draft.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+  })();
+
+  // R4-G: Consent revoked inside communications_commit_campaign_send_intent fails closed (409) with 0 sendNow
+  const commitDriftBackend = createStatefulMockBackend({
+    shouldTriggerDrift: ({ inCommitIntent }) => Boolean(inCommitIntent)
+  });
+  await withCommunicationsEnv(BASE_BREVO_ENV, commitDriftBackend.fetchHandler, async () => {
+    const res = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4g-commit-drift" }
+    });
+    assert.equal(res.status, 409);
+    assert.equal(commitDriftBackend.getCampaignState().send_intent_recorded, false);
+    assert.equal(commitDriftBackend.getCampaignState().provider_send_state, "aborted_consent_drift");
+    assert.equal(commitDriftBackend.trace.filter((t) => t.op === "brevo_send_now").length, 0);
+  })();
+
+  // R4-F (concurrent same-key race): two concurrent requests with identical idempotencyKey produce strictly 1 winner + 1 sendNow
+  const sameKeyRace = createStatefulMockBackend();
+  await withCommunicationsEnv(BASE_BREVO_ENV, sameKeyRace.fetchHandler, async () => {
+    const [a, b] = await Promise.all([
+      invokeApi({
+        url: "/api/communications?action=sendCampaign",
+        headers: {
+          origin: "https://healthtimes-staging.vercel.app",
+          "x-htp-client": "newsroom-bearer-v1",
+          Authorization: "Bearer staff-jwt"
+        },
+        body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4f-same-key" }
+      }),
+      invokeApi({
+        url: "/api/communications?action=sendCampaign",
+        headers: {
+          origin: "https://healthtimes-staging.vercel.app",
+          "x-htp-client": "newsroom-bearer-v1",
+          Authorization: "Bearer staff-jwt"
+        },
+        body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "r4f-same-key" }
+      })
+    ]);
+    assert.deepEqual([a.status, b.status].sort(), [200, 409]);
+    assert.equal(sameKeyRace.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+  })();
 });

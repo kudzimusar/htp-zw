@@ -1,8 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { Readable } from "node:stream";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { ROOT, disposableDatabase } from "./support/canonical-schema.mjs";
+
+const require = createRequire(import.meta.url);
+const commsHandler = require(join(ROOT, "api/communications.js"));
 
 const CANDIDATE_MIGRATION = join(
   ROOT,
@@ -303,6 +308,249 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
     assert.equal(rowState.lease_active, false);
   });
 
+  await t.test("R4-A / R4-G / R4-H: real PostgreSQL + HTTP barrier enforces at-most-once sendNow across expired-lease recovery race, revokes on pre-intent drift, and fences stale tokens", async () => {
+    const campaignRaceId = "40000000-0000-4000-8000-00000000014a";
+    const campaignDriftId = "40000000-0000-4000-8000-00000000014b";
+    db.sql(`
+      delete from public.communication_suppressions where email = 'consented@example.org';
+      insert into public.audience_campaigns (id, name, purpose, channel, segment_id, provider, status, subject, text_content, created_by, approved_by, approved_at)
+      values
+        ('${campaignRaceId}', 'R4 Barrier Race Digest', 'NEWSLETTER', 'email', '${IDS.segmentId}', 'brevo', 'approved', 'R4 Race Subject', 'Verified R4 race body', '${IDS.newsletterEditorStaff}', '${IDS.newsletterEditorStaff}', now()),
+        ('${campaignDriftId}', 'R4 Intent Drift Digest', 'NEWSLETTER', 'email', '${IDS.segmentId}', 'brevo', 'approved', 'R4 Drift Subject', 'Verified R4 drift body', '${IDS.newsletterEditorStaff}', '${IDS.newsletterEditorStaff}', now());
+    `);
+
+    // R4-G & R4-H direct SQL proofs on communications_commit_campaign_send_intent:
+    // 1. authenticated role cannot execute service_role-only send-intent commit
+    const cDrift = JSON.parse(
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${campaignDriftId}', 'idem-r4g-1')::text;`
+      )
+    );
+    asService(
+      `select public.communications_record_campaign_dispatch_stage('${campaignDriftId}', '9501', 'sending', 'provider_created', ${cDrift.fencing_token}, '850', null)::text;`
+    );
+    const authDeniedIntent = db.failure(() =>
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_commit_campaign_send_intent('${campaignDriftId}', '9501', '${cDrift.snapshot_hash}', '850', ${cDrift.fencing_token})::text;`
+      )
+    );
+    assert.match(authDeniedIntent, /permission denied/);
+
+    // 2. Stale fencing_token denied on commit_campaign_send_intent (40001 STALE_DISPATCH_FENCE)
+    const staleIntent = db.failure(() =>
+      asService(
+        `select public.communications_commit_campaign_send_intent('${campaignDriftId}', '9501', '${cDrift.snapshot_hash}', '850', ${cDrift.fencing_token + 99})::text;`
+      )
+    );
+    assert.match(staleIntent, /STALE_DISPATCH_FENCE/);
+
+    // 3. Revoking consent immediately before commit_campaign_send_intent fails closed (40001 ELIGIBILITY_DRIFT_DETECTED) and keeps send_intent_recorded = false
+    db.sql(`insert into public.communication_suppressions (email, channel, scope, reason, active) values ('consented@example.org', 'email', 'marketing', 'unsubscribe', true);`);
+    const driftIntentErr = db.failure(() =>
+      asService(
+        `select public.communications_commit_campaign_send_intent('${campaignDriftId}', '9501', '${cDrift.snapshot_hash}', '850', ${cDrift.fencing_token})::text;`
+      )
+    );
+    assert.match(driftIntentErr, /ELIGIBILITY_DRIFT_DETECTED/);
+    const intentFlagAfterDrift = db
+      .sql(`select coalesce((metadata->>'send_intent_recorded')::boolean, false)::text from public.audience_campaigns where id = '${campaignDriftId}';`)
+      .trim()
+      .split("\n")
+      .at(-1);
+    assert.equal(intentFlagAfterDrift, "false");
+    db.sql(`delete from public.communication_suppressions where email = 'consented@example.org';`);
+
+    // Mandatory R4-A Real PostgreSQL + HTTP Barrier Race:
+    // Worker A pauses immediately before POST /v3/emailCampaigns/{id}/sendNow AFTER commit_campaign_send_intent.
+    const brevoLists = new Map();
+    const brevoCampaigns = new Map();
+    let sendNowPostCount = 0;
+    let nextBrevoList = 880;
+    let nextBrevoCampaign = 9800;
+
+    let enteredSendNowBarrier;
+    const workerAAtBarrier = new Promise((resolve) => {
+      enteredSendNowBarrier = resolve;
+    });
+    let releaseSendNowBarrier;
+    const waitToReleaseSendNow = new Promise((resolve) => {
+      releaseSendNowBarrier = resolve;
+    });
+    let barrierArmed = true;
+
+    async function invokeApiWithPg(body) {
+      const req = Readable.from([Buffer.from(JSON.stringify(body))]);
+      req.method = "POST";
+      req.url = "/api/communications?action=sendCampaign";
+      req.headers = {
+        host: "healthtimes-staging.vercel.app",
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        authorization: "Bearer staff-pg-jwt",
+        "x-forwarded-for": "198.51.100." + Math.floor(Math.random() * 200)
+      };
+      req.socket = { remoteAddress: "198.51.100.20" };
+      const res = {
+        statusCode: 200,
+        headers: {},
+        body: "",
+        setHeader(k, v) { this.headers[k.toLowerCase()] = v; },
+        getHeader(k) { return this.headers[k.toLowerCase()]; },
+        end(chunk) { this.body = chunk == null ? "" : String(chunk); }
+      };
+      await commsHandler(req, res);
+      return { status: res.statusCode, json: res.body ? JSON.parse(res.body) : null };
+    }
+
+    const pgBridgeFetch = async (input, init = {}) => {
+      const url = String(input);
+      const body = init.body ? JSON.parse(init.body) : null;
+      if (url.endsWith("/auth/v1/user")) return Response.json({ id: IDS.newsletterEditorUser });
+      if (url.endsWith("/rest/v1/rpc/newsroom_current_context")) {
+        return Response.json({ staff_profile_id: IDS.newsletterEditorStaff });
+      }
+      if (url.includes("/rest/v1/rpc/")) {
+        const rpcName = url.split("/rest/v1/rpc/")[1];
+        const sqlArgList = Object.entries(body || {})
+          .map(([k, v]) => {
+            if (v === null || v === undefined) return `${k} => null`;
+            if (typeof v === "number") return `${k} => ${v}`;
+            return `${k} => '${String(v).replace(/'/g, "''")}'`;
+          })
+          .join(", ");
+        const useStaff = rpcName === "communications_claim_campaign_dispatch";
+        try {
+          const out = useStaff
+            ? asStaff(IDS.newsletterEditorUser, "sess-nl-1", `select public.${rpcName}(${sqlArgList})::text;`)
+            : asService(`select public.${rpcName}(${sqlArgList})::text;`);
+          return Response.json(JSON.parse(out));
+        } catch (sqlErr) {
+          const msg = String(sqlErr && sqlErr.message ? sqlErr.message : sqlErr);
+          const codeMatch = msg.match(/ERROR:\s*(?:([A-Z0-9]{5}):\s*)?([^\n]+)/);
+          let errCode = "P0001";
+          if (msg.includes("CAMPAIGN_DISPATCH")) errCode = "55P03";
+          else if (msg.includes("STALE_DISPATCH_FENCE") || msg.includes("SEND_INTENT_ALREADY_RECORDED") || msg.includes("ELIGIBILITY_DRIFT_DETECTED")) errCode = "40001";
+          else if (msg.includes("permission denied")) errCode = "42501";
+          return Response.json({ code: errCode, message: codeMatch ? codeMatch[2] : msg }, { status: 409 });
+        }
+      }
+      if (url === "https://api.brevo.com/v3/contacts") return Response.json({ id: 701 }, { status: 201 });
+      if (url === "https://api.brevo.com/v3/contacts/lists") {
+        const id = String(++nextBrevoList);
+        brevoLists.set(id, new Set());
+        return Response.json({ id: Number(id) }, { status: 201 });
+      }
+      const addM = url.match(/^https:\/\/api\.brevo\.com\/v3\/contacts\/lists\/([^/]+)\/contacts\/add$/);
+      if (addM) {
+        const set = brevoLists.get(addM[1]) || new Set();
+        for (const e of body.emails || []) set.add(String(e).toLowerCase());
+        brevoLists.set(addM[1], set);
+        return Response.json({ ok: true }, { status: 201 });
+      }
+      const getListM = url.match(/^https:\/\/api\.brevo\.com\/v3\/contacts\/lists\/([^/]+)\/contacts/);
+      if (getListM) {
+        const contacts = Array.from(brevoLists.get(getListM[1]) || []).map((email) => ({ email }));
+        return Response.json({ contacts, count: contacts.length });
+      }
+      if (url === "https://api.brevo.com/v3/emailCampaigns") {
+        const id = String(++nextBrevoCampaign);
+        brevoCampaigns.set(id, { id: Number(id), status: "draft", recipients: body.recipients });
+        return Response.json({ id: Number(id) }, { status: 201 });
+      }
+      const sendNowM = url.match(/^https:\/\/api\.brevo\.com\/v3\/emailCampaigns\/([^/]+)\/sendNow$/);
+      if (sendNowM) {
+        if (barrierArmed) {
+          barrierArmed = false;
+          enteredSendNowBarrier();
+          await waitToReleaseSendNow;
+        }
+        sendNowPostCount += 1;
+        const c = brevoCampaigns.get(sendNowM[1]);
+        if (c) c.status = "sent";
+        return new Response(null, { status: 204 });
+      }
+      const getCampM = url.match(/^https:\/\/api\.brevo\.com\/v3\/emailCampaigns\/([^/]+)$/);
+      if (getCampM && init.method === "GET") {
+        const c = brevoCampaigns.get(getCampM[1]);
+        return Response.json(c || { message: "not found" }, { status: c ? 200 : 404 });
+      }
+      return new Response("unexpected " + url, { status: 599 });
+    };
+
+    const envKeys = [
+      "SUPABASE_URL",
+      "SUPABASE_PUBLISHABLE_KEY",
+      "SUPABASE_SERVICE_ROLE_KEY",
+      "BREVO_API_KEY",
+      "COM01_BREVO_SENDER_EMAIL",
+      "COM01_BREVO_SENDER_NAME",
+      "COM01_BREVO_SNAPSHOT_FOLDER_ID"
+    ];
+    const savedEnv = Object.fromEntries(envKeys.map((k) => [k, process.env[k]]));
+    const savedFetch = globalThis.fetch;
+    Object.assign(process.env, {
+      SUPABASE_URL: "https://pg-r4-stub.supabase.co",
+      SUPABASE_PUBLISHABLE_KEY: "sb_pub",
+      SUPABASE_SERVICE_ROLE_KEY: "sb_srv",
+      BREVO_API_KEY: "brevo-stub",
+      COM01_BREVO_SENDER_EMAIL: "briefings@healthtimes.co.zw",
+      COM01_BREVO_SENDER_NAME: "HealthTimes",
+      COM01_BREVO_SNAPSHOT_FOLDER_ID: "12"
+    });
+    globalThis.fetch = pgBridgeFetch;
+
+    try {
+      // 1-3. Start Worker A; pause at barrier immediately before POST /sendNow (after send_intent_recorded in Postgres)
+      const workerAPromise = invokeApiWithPg({ campaignId: campaignRaceId, idempotencyKey: "r4a-pg-race" });
+      await workerAAtBarrier;
+
+      // Verify Postgres already recorded send_intent_recorded = true and audit log entry BEFORE POST /sendNow
+      const intentState = JSON.parse(
+        db.sql(`select jsonb_build_object('intent', (metadata->>'send_intent_recorded')::boolean, 'send_state', metadata->>'provider_send_state', 'fence', (metadata->>'dispatch_fencing_token')::int)::text from public.audience_campaigns where id = '${campaignRaceId}';`)
+          .split("\n")
+          .filter((l) => l.startsWith("{"))
+          .at(-1)
+      );
+      assert.equal(intentState.intent, true);
+      assert.equal(intentState.send_state, "send_intent_recorded");
+      assert.equal(intentState.fence, 1);
+      assert.equal(sendNowPostCount, 0);
+
+      // 4. Advance Worker A's lease past expiry in real PostgreSQL
+      db.sql(`update public.audience_campaigns set metadata = metadata || jsonb_build_object('dispatch_lease_expires_at', (now() - interval '30 seconds')::text) where id = '${campaignRaceId}';`);
+
+      // 5-6. Start Worker B with same campaignId and idempotencyKey -> MUST NOT sendNow!
+      const workerB = await invokeApiWithPg({ campaignId: campaignRaceId, idempotencyKey: "r4a-pg-race" });
+      assert.equal(workerB.status, 409);
+      assert.equal(workerB.json.manualReviewRequired, true);
+      assert.equal(workerB.json.sendIntentRecorded, true);
+      assert.equal(sendNowPostCount, 0);
+
+      // 7. Resume Worker A -> Worker A issues its single POST /sendNow, then real Postgres rejects Worker A's stale fence (1 < 2)
+      releaseSendNowBarrier();
+      const workerA = await workerAPromise;
+      assert.equal(workerA.status, 409);
+      assert.equal(sendNowPostCount, 1);
+
+      // 8. Subsequent read-only reconciliation Worker C sees Brevo 'sent', updates Postgres cleanly WITHOUT a second sendNow
+      const workerC = await invokeApiWithPg({ campaignId: campaignRaceId, idempotencyKey: "r4a-pg-race" });
+      assert.equal(workerC.status, 200, JSON.stringify(workerC.json));
+      assert.equal(workerC.json.reconciled, true);
+      assert.equal(workerC.json.status, "sent");
+      assert.equal(sendNowPostCount, 1);
+    } finally {
+      globalThis.fetch = savedFetch;
+      for (const [k, v] of Object.entries(savedEnv)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
+
   await t.test("P1 Correspondence RLS stays strict on contact_profiles while authorized queue roles see scoped contact identity", () => {
     // Reporter lacks communications.manage_contacts -> direct SELECT on contact_profiles returns 0 rows
     const directContacts = asStaff(
@@ -347,7 +595,7 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
     assert.match(readerDenied, /Communications capability required/);
   });
 
-  await t.test("candidate ROLLBACK SCRIPT cleanly drops all 4 candidate functions and candidate re-apply restores them", () => {
+  await t.test("R4-I: candidate ROLLBACK SCRIPT cleanly drops all 5 candidate functions and candidate re-apply restores them", () => {
     const candidateSql = fs.readFileSync(CANDIDATE_MIGRATION, "utf8");
     const rollbackMatch = candidateSql.match(/-- ROLLBACK SCRIPT[^\n]*\n((?:--[^\n]*\n?)+)$/);
     assert.ok(rollbackMatch, "Expected ROLLBACK SCRIPT block at end of candidate migration");
@@ -360,7 +608,7 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
 
     const remainingCount = db
       .sql(
-        `select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('communications_claim_campaign_dispatch','communications_get_campaign_dispatch_recipients','communications_record_campaign_dispatch_stage','communications_list_authorized_threads');`
+        `select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('communications_claim_campaign_dispatch','communications_get_campaign_dispatch_recipients','communications_commit_campaign_send_intent','communications_record_campaign_dispatch_stage','communications_list_authorized_threads');`
       )
       .trim()
       .split("\n")
@@ -370,11 +618,11 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
     db.applyFile(CANDIDATE_MIGRATION);
     const restoredCount = db
       .sql(
-        `select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('communications_claim_campaign_dispatch','communications_get_campaign_dispatch_recipients','communications_record_campaign_dispatch_stage','communications_list_authorized_threads');`
+        `select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('communications_claim_campaign_dispatch','communications_get_campaign_dispatch_recipients','communications_commit_campaign_send_intent','communications_record_campaign_dispatch_stage','communications_list_authorized_threads');`
       )
       .trim()
       .split("\n")
       .at(-1);
-    assert.equal(restoredCount, "4");
+    assert.equal(restoredCount, "5");
   });
 });

@@ -701,15 +701,98 @@ async function verifyLiveEligibilityAndSnapshotMembership({
   return { eligibleEmails, excludedEmails };
 }
 
+async function commitCampaignSendIntent({
+  campaignId,
+  providerCampaignId,
+  snapshotHash,
+  snapshotListId,
+  fencingToken
+}) {
+  const parsedFence = Number(fencingToken);
+  if (!Number.isSafeInteger(parsedFence) || parsedFence <= 0) {
+    throw createStaleFenceError();
+  }
+
+  try {
+    return await rpc('communications_commit_campaign_send_intent', {
+      p_campaign_id: campaignId,
+      p_provider_campaign_id: String(providerCampaignId || ''),
+      p_expected_snapshot_hash: snapshotHash,
+      p_snapshot_list_id: String(snapshotListId || ''),
+      p_fencing_token: parsedFence
+    }, { service: true });
+  } catch (err) {
+    if (isStaleDispatchFenceError(err)) {
+      throw createStaleFenceError();
+    }
+    const msg = String((err && err.message) || '') + ' ' + String((err && err.backend && err.backend.message) || '');
+    if (msg.includes('SEND_INTENT_ALREADY_RECORDED')) {
+      const error = new Error('Irreversible Brevo send intent was already recorded for this campaign; automatic resend is blocked and manual reconciliation is required.');
+      error.status = 409;
+      error.reconciliationRequired = true;
+      error.manualReviewRequired = true;
+      error.sendIntentRecorded = true;
+      error.providerCampaignId = String(providerCampaignId || '');
+      throw error;
+    }
+    if (msg.includes('ELIGIBILITY_DRIFT_DETECTED')) {
+      await recordCampaignDispatchStage(
+        campaignId,
+        providerCampaignId,
+        'failed',
+        'aborted_consent_drift',
+        snapshotListId ? String(snapshotListId) : null,
+        'CONSENT_OR_SUPPRESSION_DRIFT',
+        parsedFence
+      ).catch(() => {});
+      const driftError = new Error('Canonical consent or suppression changed before dispatch; send aborted.');
+      driftError.status = 409;
+      driftError.consentDriftAborted = true;
+      throw driftError;
+    }
+    if (msg.includes('PROVIDER_CAMPAIGN_IDENTITY_MISMATCH') || msg.includes('SNAPSHOT_LIST_IDENTITY_MISMATCH')) {
+      const mismatchError = new Error('Campaign provider or snapshot identity mismatch before send intent; aborting.');
+      mismatchError.status = 409;
+      mismatchError.reconciliationRequired = true;
+      mismatchError.manualReviewRequired = true;
+      throw mismatchError;
+    }
+    throw err;
+  }
+}
+
 async function sendBrevoCampaignNow(providerCampaignId, apiKey) {
-  const sendRes = await brevoJsonRequest(
-    'https://api.brevo.com/v3/emailCampaigns/' + encodeURIComponent(String(providerCampaignId)) + '/sendNow',
-    { method: 'POST', apiKey }
-  );
+  let sendRes;
+  try {
+    sendRes = await brevoJsonRequest(
+      'https://api.brevo.com/v3/emailCampaigns/' + encodeURIComponent(String(providerCampaignId)) + '/sendNow',
+      { method: 'POST', apiKey }
+    );
+  } catch (transportErr) {
+    const reason = String((transportErr && transportErr.message) || 'BREVO_SEND_NOW_TRANSPORT_ERROR');
+    const error = new Error('Brevo campaign sendNow outcome is uncertain after transport error; manual provider reconciliation is required without resending.');
+    error.status = 503;
+    error.outcomeUncertain = true;
+    error.reconciliationRequired = true;
+    error.manualReviewRequired = true;
+    error.sendIntentRecorded = true;
+    error.provider = reason;
+    throw error;
+  }
+
   if (!sendRes.ok) {
     const reason = (sendRes.data && (sendRes.data.message || sendRes.data.code)) || ('Brevo sendNow HTTP ' + sendRes.status);
-    const error = new Error('Newsletter provider dispatch failed.');
-    error.status = 502;
+    const uncertain = sendRes.status >= 500 || sendRes.status === 408 || sendRes.status === 429;
+    const error = new Error(
+      uncertain
+        ? 'Brevo sendNow outcome is uncertain (HTTP ' + sendRes.status + '); manual provider reconciliation is required without automatic resend.'
+        : 'Brevo rejected sendNow after send intent was recorded; manual reconciliation is required.'
+    );
+    error.status = uncertain ? 503 : 502;
+    error.outcomeUncertain = true;
+    error.reconciliationRequired = true;
+    error.manualReviewRequired = true;
+    error.sendIntentRecorded = true;
     error.provider = reason;
     throw error;
   }
@@ -763,15 +846,36 @@ async function reconcileExistingBrevoCampaign(claimed) {
     throw error;
   }
 
+  const readOnlyReconciliation =
+    claimed.outcome === 'reconcile_readonly' ||
+    Boolean(claimed.send_intent_recorded) ||
+    claimed.allow_send_now === false;
+
   const remote = await brevoJsonRequest(
     'https://api.brevo.com/v3/emailCampaigns/' + encodeURIComponent(providerCampaignId),
     { method: 'GET', apiKey: c.brevoApiKey }
   );
   if (!remote.ok) {
+    if (readOnlyReconciliation) {
+      await recordCampaignDispatchStage(
+        campaignId,
+        providerCampaignId,
+        'failed',
+        'manual_reconciliation_required',
+        claimed.snapshot_list_id || null,
+        'READONLY_RECONCILE_INSPECT_HTTP_' + remote.status,
+        fencingToken
+      ).catch(() => {});
+    }
     const error = new Error('Unable to inspect existing Brevo campaign state.');
     error.status = 502;
     error.reconciliationRequired = true;
+    if (readOnlyReconciliation) {
+      error.manualReviewRequired = true;
+      error.sendIntentRecorded = true;
+    }
     error.providerCampaignId = providerCampaignId;
+    error.idempotencyKey = baseResponse.idempotencyKey;
     throw error;
   }
 
@@ -785,6 +889,7 @@ async function reconcileExistingBrevoCampaign(claimed) {
       error.status = 503;
       error.reconciliationRequired = true;
       error.providerAccepted = true;
+      error.sendIntentRecorded = true;
       error.providerCampaignId = providerCampaignId;
       error.idempotencyKey = baseResponse.idempotencyKey;
       throw error;
@@ -795,6 +900,29 @@ async function reconcileExistingBrevoCampaign(claimed) {
       deliveryState: 'provider-accepted',
       reconciled: true
     };
+  }
+
+  // R4-01/R4-02/R4-03: If send intent was already recorded, remote 'draft' (or any non-accepted status)
+  // never proves sendNow was absent from Brevo's async queue. Hold in manual reconciliation; NEVER re-sendNow.
+  if (readOnlyReconciliation) {
+    await recordCampaignDispatchStage(
+      campaignId,
+      providerCampaignId,
+      'failed',
+      'manual_reconciliation_required',
+      claimed.snapshot_list_id || null,
+      'SEND_INTENT_RECORDED_REMOTE_STATE_' + String(remoteStatus || 'unknown').toUpperCase(),
+      fencingToken
+    ).catch(() => {});
+    const error = new Error('Send intent was already recorded and Brevo does not yet confirm acceptance (remote status: ' + (remoteStatus || 'unknown') + '); automatic resend is blocked pending manual reconciliation.');
+    error.status = 409;
+    error.reconciliationRequired = true;
+    error.manualReviewRequired = true;
+    error.sendIntentRecorded = true;
+    error.outcomeUncertain = true;
+    error.providerCampaignId = providerCampaignId;
+    error.idempotencyKey = baseResponse.idempotencyKey;
+    throw error;
   }
 
   if (remoteStatus === 'draft') {
@@ -819,12 +947,31 @@ async function reconcileExistingBrevoCampaign(claimed) {
       requireSnapshotListCheck: true
     });
 
+    await commitCampaignSendIntent({
+      campaignId,
+      providerCampaignId,
+      snapshotHash: claimed.snapshot_hash,
+      snapshotListId: expectedListId,
+      fencingToken
+    });
+
     try {
       await sendBrevoCampaignNow(providerCampaignId, c.brevoApiKey);
     } catch (err) {
-      await recordCampaignDispatchStage(campaignId, providerCampaignId, 'failed', 'send_failed', String(expectedListId), err.provider || err.message, fencingToken).catch(() => {});
+      await recordCampaignDispatchStage(
+        campaignId,
+        providerCampaignId,
+        'failed',
+        'manual_reconciliation_required',
+        String(expectedListId),
+        'SEND_OUTCOME_UNCERTAIN: ' + String(err.provider || err.message),
+        fencingToken
+      ).catch(() => {});
       err.reconciliationRequired = true;
+      err.manualReviewRequired = true;
+      err.sendIntentRecorded = true;
       err.providerCampaignId = providerCampaignId;
+      err.idempotencyKey = baseResponse.idempotencyKey;
       throw err;
     }
 
@@ -836,6 +983,7 @@ async function reconcileExistingBrevoCampaign(claimed) {
       error.status = 503;
       error.reconciliationRequired = true;
       error.providerAccepted = true;
+      error.sendIntentRecorded = true;
       error.providerCampaignId = providerCampaignId;
       error.idempotencyKey = baseResponse.idempotencyKey;
       throw error;
@@ -1052,7 +1200,7 @@ async function sendBrevoCampaign(claimed) {
     throw error;
   }
 
-  // Re-verify live canonical consent and isolated snapshot list membership immediately prior to sendNow.
+  // Re-verify live canonical consent and isolated snapshot list membership immediately prior to committing send intent.
   await verifyLiveEligibilityAndSnapshotMembership({
     campaignId,
     snapshotHash: claimed.snapshot_hash,
@@ -1063,12 +1211,32 @@ async function sendBrevoCampaign(claimed) {
     requireSnapshotListCheck: true
   });
 
+  // R4-01: Commit durable irreversible send intent BEFORE initiating the external Brevo sendNow POST.
+  await commitCampaignSendIntent({
+    campaignId,
+    providerCampaignId,
+    snapshotHash: claimed.snapshot_hash,
+    snapshotListId,
+    fencingToken
+  });
+
   try {
     await sendBrevoCampaignNow(providerCampaignId, c.brevoApiKey);
   } catch (err) {
-    await recordCampaignDispatchStage(campaignId, providerCampaignId, 'failed', 'send_failed', String(snapshotListId), err.provider || err.message, fencingToken).catch(() => {});
+    await recordCampaignDispatchStage(
+      campaignId,
+      providerCampaignId,
+      'failed',
+      'manual_reconciliation_required',
+      String(snapshotListId),
+      'SEND_OUTCOME_UNCERTAIN: ' + String(err.provider || err.message),
+      fencingToken
+    ).catch(() => {});
     err.reconciliationRequired = true;
+    err.manualReviewRequired = true;
+    err.sendIntentRecorded = true;
     err.providerCampaignId = providerCampaignId;
+    err.idempotencyKey = claimed.idempotency_key || ('campaign:' + campaignId);
     throw err;
   }
 
@@ -1080,6 +1248,7 @@ async function sendBrevoCampaign(claimed) {
     error.status = 503;
     error.reconciliationRequired = true;
     error.providerAccepted = true;
+    error.sendIntentRecorded = true;
     error.providerCampaignId = providerCampaignId;
     error.idempotencyKey = claimed.idempotency_key || ('campaign:' + campaignId);
     throw error;
@@ -1384,6 +1553,8 @@ async function handle(req, res) {
     if (error && error.reconciliationRequired) {
       extra.reconciliationRequired = true;
       if (error.manualReviewRequired) extra.manualReviewRequired = true;
+      if (error.sendIntentRecorded) extra.sendIntentRecorded = true;
+      if (error.outcomeUncertain) extra.outcomeUncertain = true;
       if (error.providerAccepted) extra.providerAccepted = true;
       if (error.providerCampaignId) extra.providerCampaignId = String(error.providerCampaignId);
       if (error.idempotencyKey) extra.idempotencyKey = String(error.idempotencyKey);
@@ -1395,7 +1566,8 @@ async function handle(req, res) {
 module.exports = handle;
 module.exports._internals = {
   fetchBrevoListEmails,
-  verifyLiveEligibilityAndSnapshotMembership
+  verifyLiveEligibilityAndSnapshotMembership,
+  commitCampaignSendIntent
 };
 module.exports.config = {
   api: {

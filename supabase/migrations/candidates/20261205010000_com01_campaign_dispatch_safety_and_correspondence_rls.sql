@@ -36,6 +36,7 @@ declare
   v_lease_active boolean := false;
   v_lease_expires_at timestamptz;
   v_lease_is_live boolean := false;
+  v_send_intent_recorded boolean := false;
 begin
   if not public.newsroom_has_capability('marketing.send') then
     raise exception using errcode = '42501', message = 'marketing.send capability required';
@@ -90,10 +91,14 @@ begin
     end
   );
   v_lease_is_live := v_lease_active and v_lease_expires_at > now();
+  v_send_intent_recorded := coalesce((v_campaign.metadata->>'send_intent_recorded')::boolean, false)
+    or v_provider_send_state in ('send_intent_recorded', 'send_outcome_uncertain', 'provider_accepted');
 
   if v_campaign.status = 'sent' then
     return jsonb_build_object(
       'outcome', 'already_sent',
+      'allow_send_now', false,
+      'send_intent_recorded', true,
       'campaign_id', v_campaign.id,
       'name', v_campaign.name,
       'purpose', v_campaign.purpose,
@@ -118,13 +123,14 @@ begin
     raise exception using errcode = '55P03', message = 'CAMPAIGN_DISPATCH_IN_PROGRESS';
   end if;
 
-  if v_provider_send_state = 'manual_reconciliation_required'
+  if (not v_send_intent_recorded and v_provider_send_state = 'manual_reconciliation_required')
      or (
        v_campaign.status = 'sending'
        and v_provider_send_state = 'provider_creating'
        and v_campaign.provider_campaign_id is null
        and not v_lease_is_live
-     ) then
+     )
+     or (v_send_intent_recorded and v_campaign.provider_campaign_id is null) then
     if v_existing_key <> '' and v_existing_key <> v_idem_key then
       raise exception using errcode = '55P03', message = 'CAMPAIGN_DISPATCH_RECONCILIATION_KEY_MISMATCH';
     end if;
@@ -153,6 +159,7 @@ begin
           'previous_send_state', v_provider_send_state,
           'snapshot_list_id', v_campaign.metadata->>'dispatch_snapshot_list_id',
           'fencing_token', v_current_fence,
+          'send_intent_recorded', v_send_intent_recorded,
           'idempotency_key', nullif(v_existing_key, '')
         )
       );
@@ -160,6 +167,8 @@ begin
 
     return jsonb_build_object(
       'outcome', 'manual_reconciliation_required',
+      'allow_send_now', false,
+      'send_intent_recorded', v_send_intent_recorded,
       'campaign_id', v_campaign.id,
       'name', v_campaign.name,
       'purpose', v_campaign.purpose,
@@ -174,6 +183,75 @@ begin
       'snapshot_hash', v_campaign.metadata->>'dispatch_snapshot_hash',
       'snapshot_list_id', v_campaign.metadata->>'dispatch_snapshot_list_id',
       'provider_send_state', 'manual_reconciliation_required',
+      'eligible_count', coalesce(nullif(v_campaign.metadata->>'dispatch_eligible_count', '')::integer, 0),
+      'no_consent_count', coalesce(nullif(v_campaign.metadata->>'dispatch_no_consent_count', '')::integer, 0),
+      'suppressed_count', coalesce(nullif(v_campaign.metadata->>'dispatch_suppressed_count', '')::integer, 0)
+    );
+  end if;
+
+  -- R4-01/R4-02/R4-03: Once irreversible sendNow intent has been durably recorded for provider_campaign_id,
+  -- expired leases or ambiguous/failed send outcomes MUST ONLY allow read-only status reconciliation (never another sendNow).
+  if (v_campaign.status = 'failed' or (v_campaign.status = 'sending' and not v_lease_is_live))
+     and v_campaign.provider_campaign_id is not null
+     and v_send_intent_recorded then
+    if v_existing_key <> '' and v_existing_key <> v_idem_key then
+      raise exception using errcode = '55P03', message = 'CAMPAIGN_DISPATCH_RECONCILIATION_KEY_MISMATCH';
+    end if;
+
+    v_next_fence := v_current_fence + 1;
+    v_attempt_id := gen_random_uuid();
+    v_lease_expires_at := now() + make_interval(secs => v_lease_seconds);
+
+    update public.audience_campaigns
+    set status = 'sending',
+        metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(
+          'dispatch_fencing_token', v_next_fence,
+          'dispatch_attempt_id', v_attempt_id::text,
+          'dispatch_lease_active', true,
+          'dispatch_lease_expires_at', v_lease_expires_at,
+          'dispatch_claimed_at', now(),
+          'dispatch_actor_staff_id', v_actor::text,
+          'send_intent_recorded', true,
+          'provider_error', null
+        ),
+        updated_at = now()
+    where id = p_campaign_id;
+
+    insert into public.audit_logs(actor_staff_id, action, target_table, target_id, metadata)
+    values (
+      v_actor,
+      'marketing.campaign.dispatch.reconcile_readonly_claimed',
+      'audience_campaigns',
+      p_campaign_id,
+      jsonb_build_object(
+        'provider_campaign_id', v_campaign.provider_campaign_id,
+        'fencing_token', v_next_fence,
+        'attempt_id', v_attempt_id::text,
+        'lease_expires_at', v_lease_expires_at,
+        'send_intent_recorded', true,
+        'idempotency_key', coalesce(nullif(v_existing_key, ''), v_idem_key)
+      )
+    );
+
+    return jsonb_build_object(
+      'outcome', 'reconcile_readonly',
+      'allow_send_now', false,
+      'send_intent_recorded', true,
+      'campaign_id', v_campaign.id,
+      'name', v_campaign.name,
+      'purpose', v_campaign.purpose,
+      'subject', v_campaign.subject,
+      'html_content', v_campaign.html_content,
+      'text_content', v_campaign.text_content,
+      'brevo_list_id', v_list_id,
+      'provider_campaign_id', v_campaign.provider_campaign_id,
+      'idempotency_key', coalesce(nullif(v_existing_key, ''), v_idem_key),
+      'fencing_token', v_next_fence,
+      'attempt_id', v_attempt_id::text,
+      'lease_expires_at', v_lease_expires_at,
+      'snapshot_hash', v_campaign.metadata->>'dispatch_snapshot_hash',
+      'snapshot_list_id', v_campaign.metadata->>'dispatch_snapshot_list_id',
+      'provider_send_state', coalesce(nullif(v_provider_send_state, ''), 'send_intent_recorded'),
       'eligible_count', coalesce(nullif(v_campaign.metadata->>'dispatch_eligible_count', '')::integer, 0),
       'no_consent_count', coalesce(nullif(v_campaign.metadata->>'dispatch_no_consent_count', '')::integer, 0),
       'suppressed_count', coalesce(nullif(v_campaign.metadata->>'dispatch_suppressed_count', '')::integer, 0)
@@ -198,6 +276,8 @@ begin
           'dispatch_lease_active', true,
           'dispatch_lease_expires_at', v_lease_expires_at,
           'dispatch_claimed_at', now(),
+          'dispatch_actor_staff_id', v_actor::text,
+          'send_intent_recorded', false,
           'provider_error', null
         ),
         updated_at = now()
@@ -214,12 +294,15 @@ begin
         'fencing_token', v_next_fence,
         'attempt_id', v_attempt_id::text,
         'lease_expires_at', v_lease_expires_at,
+        'send_intent_recorded', false,
         'idempotency_key', coalesce(nullif(v_existing_key, ''), v_idem_key)
       )
     );
 
     return jsonb_build_object(
       'outcome', 'reconcile_existing',
+      'allow_send_now', true,
+      'send_intent_recorded', false,
       'campaign_id', v_campaign.id,
       'name', v_campaign.name,
       'purpose', v_campaign.purpose,
@@ -323,6 +406,8 @@ begin
         'dispatch_no_consent_count', v_no_consent,
         'dispatch_suppressed_count', v_suppressed,
         'dispatch_claimed_at', now(),
+        'dispatch_actor_staff_id', v_actor::text,
+        'send_intent_recorded', false,
         'provider_send_state', 'claimed',
         'provider_error', null
       ),
@@ -350,6 +435,8 @@ begin
 
   return jsonb_build_object(
     'outcome', 'claimed',
+    'allow_send_now', true,
+    'send_intent_recorded', false,
     'campaign_id', v_campaign.id,
     'name', v_campaign.name,
     'purpose', v_campaign.purpose,
@@ -483,6 +570,163 @@ begin
 end;
 $$;
 
+create or replace function public.communications_commit_campaign_send_intent(
+  p_campaign_id uuid,
+  p_provider_campaign_id text,
+  p_expected_snapshot_hash text,
+  p_snapshot_list_id text,
+  p_fencing_token bigint
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_campaign public.audience_campaigns%rowtype;
+  v_current_fence bigint := 0;
+  v_lease_active boolean := false;
+  v_lease_expires_at timestamptz;
+  v_send_intent_recorded boolean := false;
+  v_provider_send_state text;
+  v_eligible_emails text[];
+  v_eligible_count integer := 0;
+  v_live_hash text;
+  v_now timestamptz := now();
+  v_actor uuid;
+  v_normalized_provider_id text := nullif(trim(coalesce(p_provider_campaign_id, '')), '');
+  v_normalized_list_id text := nullif(trim(coalesce(p_snapshot_list_id, '')), '');
+begin
+  select *
+  into v_campaign
+  from public.audience_campaigns
+  where id = p_campaign_id
+  for update;
+
+  if v_campaign.id is null then
+    raise exception using errcode = 'P0002', message = 'Campaign not found';
+  end if;
+
+  if v_campaign.status <> 'sending' then
+    raise exception using errcode = '42501', message = 'Campaign dispatch claim is not active';
+  end if;
+
+  if v_campaign.approved_by is null or v_campaign.approved_at is null then
+    raise exception using errcode = '42501', message = 'Human campaign approval required before irreversible send intent';
+  end if;
+
+  v_current_fence := coalesce(nullif(v_campaign.metadata->>'dispatch_fencing_token', '')::bigint, 0);
+  v_lease_active := coalesce((v_campaign.metadata->>'dispatch_lease_active')::boolean, false);
+  v_lease_expires_at := coalesce(nullif(v_campaign.metadata->>'dispatch_lease_expires_at', '')::timestamptz, to_timestamp(0));
+  v_provider_send_state := coalesce(v_campaign.metadata->>'provider_send_state', '');
+  v_send_intent_recorded := coalesce((v_campaign.metadata->>'send_intent_recorded')::boolean, false)
+    or v_provider_send_state in ('send_intent_recorded', 'send_outcome_uncertain', 'provider_accepted', 'manual_reconciliation_required');
+
+  if p_fencing_token is null
+     or p_fencing_token <> v_current_fence
+     or not v_lease_active
+     or v_lease_expires_at <= now() then
+    raise exception using errcode = '40001', message = 'STALE_DISPATCH_FENCE';
+  end if;
+
+  if v_send_intent_recorded then
+    raise exception using errcode = '40001', message = 'SEND_INTENT_ALREADY_RECORDED';
+  end if;
+
+  if v_normalized_provider_id is null
+     or v_campaign.provider_campaign_id is distinct from v_normalized_provider_id then
+    raise exception using errcode = '40001', message = 'PROVIDER_CAMPAIGN_IDENTITY_MISMATCH';
+  end if;
+
+  if v_normalized_list_id is null
+     or nullif(trim(coalesce(v_campaign.metadata->>'dispatch_snapshot_list_id', '')), '') is distinct from v_normalized_list_id then
+    raise exception using errcode = '40001', message = 'SNAPSHOT_LIST_IDENTITY_MISMATCH';
+  end if;
+
+  select
+    coalesce(
+      array_agg(lower(trim(cp.email)) order by lower(trim(cp.email)))
+        filter (
+          where cr.eligibility_status = 'eligible'
+            and public.communications_marketing_eligible(cr.contact_id, v_campaign.purpose)
+            and not exists (
+              select 1
+              from public.communication_suppressions s
+              where s.active
+                and lower(s.email) = lower(cp.email)
+                and s.channel = 'email'
+                and s.scope in ('marketing', 'all')
+            )
+        ),
+      array[]::text[]
+    )
+  into v_eligible_emails
+  from public.campaign_recipients cr
+  join public.contact_profiles cp on cp.id = cr.contact_id
+  where cr.campaign_id = p_campaign_id;
+
+  v_eligible_count := coalesce(array_length(v_eligible_emails, 1), 0);
+  v_live_hash := encode(
+    extensions.digest(convert_to(coalesce(array_to_string(v_eligible_emails, ','), ''), 'UTF8'), 'sha256'),
+    'hex'
+  );
+
+  if v_eligible_count = 0
+     or p_expected_snapshot_hash is null
+     or v_live_hash is distinct from p_expected_snapshot_hash then
+    raise exception using errcode = '40001', message = 'ELIGIBILITY_DRIFT_DETECTED';
+  end if;
+
+  update public.audience_campaigns
+  set metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(
+        'provider_send_state', 'send_intent_recorded',
+        'send_intent_recorded', true,
+        'send_intent_recorded_at', v_now,
+        'send_intent_fencing_token', v_current_fence,
+        'send_intent_attempt_id', v_campaign.metadata->>'dispatch_attempt_id',
+        'send_intent_provider_campaign_id', v_normalized_provider_id,
+        'send_intent_snapshot_hash', v_live_hash,
+        'send_intent_snapshot_list_id', v_normalized_list_id,
+        'provider_error', null
+      ),
+      updated_at = v_now
+  where id = p_campaign_id;
+
+  v_actor := coalesce(nullif(v_campaign.metadata->>'dispatch_actor_staff_id', '')::uuid, v_campaign.approved_by);
+
+  insert into public.audit_logs(actor_staff_id, action, target_table, target_id, metadata)
+  values (
+    v_actor,
+    'marketing.campaign.dispatch.send_intent_recorded',
+    'audience_campaigns',
+    p_campaign_id,
+    jsonb_build_object(
+      'provider_campaign_id', v_normalized_provider_id,
+      'fencing_token', v_current_fence,
+      'attempt_id', v_campaign.metadata->>'dispatch_attempt_id',
+      'snapshot_hash', v_live_hash,
+      'snapshot_list_id', v_normalized_list_id,
+      'eligible_count', v_eligible_count,
+      'recorded_at', v_now
+    )
+  );
+
+  return jsonb_build_object(
+    'committed', true,
+    'campaign_id', p_campaign_id,
+    'provider_campaign_id', v_normalized_provider_id,
+    'fencing_token', v_current_fence,
+    'attempt_id', v_campaign.metadata->>'dispatch_attempt_id',
+    'snapshot_hash', v_live_hash,
+    'snapshot_list_id', v_normalized_list_id,
+    'provider_send_state', 'send_intent_recorded',
+    'send_intent_recorded', true,
+    'send_intent_recorded_at', v_now,
+    'eligible_count', v_eligible_count
+  );
+end;
+$$;
+
 create or replace function public.communications_record_campaign_dispatch_stage(
   p_campaign_id uuid,
   p_provider_campaign_id text,
@@ -504,6 +748,7 @@ declare
   v_lease_active boolean := false;
   v_lease_expires_at timestamptz;
   v_release_lease boolean := false;
+  v_send_intent_recorded boolean := false;
 begin
   if p_status not in ('sending', 'sent', 'failed') then
     raise exception using errcode = '22023', message = 'Invalid campaign provider status';
@@ -513,6 +758,7 @@ begin
     'snapshot_synced',
     'provider_creating',
     'provider_created',
+    'send_outcome_uncertain',
     'provider_accepted',
     'send_failed',
     'aborted_consent_drift',
@@ -535,6 +781,7 @@ begin
   v_current_fence := coalesce(nullif(v_campaign.metadata->>'dispatch_fencing_token', '')::bigint, 0);
   v_lease_active := coalesce((v_campaign.metadata->>'dispatch_lease_active')::boolean, false);
   v_lease_expires_at := coalesce(nullif(v_campaign.metadata->>'dispatch_lease_expires_at', '')::timestamptz, to_timestamp(0));
+  v_send_intent_recorded := coalesce((v_campaign.metadata->>'send_intent_recorded')::boolean, false);
 
   if p_fencing_token is null or p_fencing_token <> v_current_fence then
     raise exception using errcode = '40001', message = 'STALE_DISPATCH_FENCE';
@@ -550,6 +797,7 @@ begin
       'status', v_campaign.status,
       'provider_campaign_id', v_campaign.provider_campaign_id,
       'provider_send_state', coalesce(v_campaign.metadata->>'provider_send_state', 'provider_accepted'),
+      'send_intent_recorded', true,
       'fencing_token', v_current_fence,
       'monotonic_preserved', true
     );
@@ -560,7 +808,7 @@ begin
     v_campaign.provider_campaign_id
   );
   v_release_lease := p_status in ('sent', 'failed')
-    or p_provider_send_state in ('aborted_consent_drift', 'manual_reconciliation_required', 'send_failed', 'failed');
+    or p_provider_send_state in ('send_outcome_uncertain', 'aborted_consent_drift', 'manual_reconciliation_required', 'send_failed', 'failed');
 
   update public.audience_campaigns
   set provider = 'brevo',
@@ -569,6 +817,7 @@ begin
       sent_at = case when p_status = 'sent' then coalesce(sent_at, now()) else sent_at end,
       metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(
         'provider_send_state', p_provider_send_state,
+        'send_intent_recorded', v_send_intent_recorded or p_provider_send_state in ('send_outcome_uncertain', 'provider_accepted'),
         'dispatch_lease_active', case when v_release_lease then false else v_lease_active end,
         'dispatch_snapshot_list_id', coalesce(nullif(trim(coalesce(p_snapshot_list_id, '')), ''), metadata->>'dispatch_snapshot_list_id'),
         'provider_error', p_error,
@@ -582,6 +831,7 @@ begin
     'status', p_status,
     'provider_campaign_id', v_next_provider_id,
     'provider_send_state', p_provider_send_state,
+    'send_intent_recorded', v_send_intent_recorded or p_provider_send_state in ('send_outcome_uncertain', 'provider_accepted'),
     'fencing_token', v_current_fence,
     'monotonic_preserved', false
   );
@@ -673,6 +923,9 @@ grant execute on function public.communications_claim_campaign_dispatch(uuid, te
 revoke execute on function public.communications_get_campaign_dispatch_recipients(uuid, text, bigint) from public, anon, authenticated;
 grant execute on function public.communications_get_campaign_dispatch_recipients(uuid, text, bigint) to service_role;
 
+revoke execute on function public.communications_commit_campaign_send_intent(uuid, text, text, text, bigint) from public, anon, authenticated;
+grant execute on function public.communications_commit_campaign_send_intent(uuid, text, text, text, bigint) to service_role;
+
 revoke execute on function public.communications_record_campaign_dispatch_stage(uuid, text, text, text, bigint, text, text) from public, anon, authenticated;
 grant execute on function public.communications_record_campaign_dispatch_stage(uuid, text, text, text, bigint, text, text) to service_role;
 
@@ -685,6 +938,7 @@ commit;
 -- begin;
 -- drop function if exists public.communications_list_authorized_threads(text, text, integer);
 -- drop function if exists public.communications_record_campaign_dispatch_stage(uuid, text, text, text, bigint, text, text);
+-- drop function if exists public.communications_commit_campaign_send_intent(uuid, text, text, text, bigint);
 -- drop function if exists public.communications_get_campaign_dispatch_recipients(uuid, text, bigint);
 -- drop function if exists public.communications_claim_campaign_dispatch(uuid, text, integer);
 -- commit;
