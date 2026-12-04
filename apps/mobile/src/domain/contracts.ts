@@ -477,6 +477,10 @@ export interface NewsroomStaffService {
     input: NewsroomStaffInviteInput
   ): Promise<{ id: string; email: string; displayName: string; role: string }>;
   cancelInvitation(invitationId: string): Promise<void>;
+  bindStaffPublicAuthor?(
+    staffId: string,
+    authorId: string | null
+  ): Promise<{ staffProfileId: string; publicAuthorId: string | null; previousAuthorId: string | null }>;
   bootstrapOwner(): Promise<{ success: boolean; staffId?: string; role?: string; error?: string }>;
   activateOwner(input: { email: string; password: string }): Promise<OwnerActivationResult>;
   resendOwnerVerification(email: string): Promise<OwnerActivationResult>;

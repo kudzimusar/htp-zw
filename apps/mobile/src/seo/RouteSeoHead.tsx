@@ -2,12 +2,20 @@ import Head from "expo-router/head";
 import { usePathname } from "expo-router";
 import { Platform } from "react-native";
 import { policiesApprovedForLaunch } from "../legal/policy-drafts";
-import { SITE_NAME, articleMetadata, routeMetadata } from "./route-metadata";
+import {
+  SITE_NAME,
+  articleMetadata,
+  articleStructuredData,
+  routeMetadata,
+  serializeJsonLd,
+  type ArticleStructuredDataStory
+} from "./route-metadata";
 
 /** Article head for /article/<id>: canonical points at the preserved public URL. */
-export function ArticleSeoHead({ story }: { story: Parameters<typeof articleMetadata>[0] }) {
+export function ArticleSeoHead({ story }: { story: ArticleStructuredDataStory }) {
   if (Platform.OS !== "web") return null;
   const meta = articleMetadata(story);
+  const structuredData = articleStructuredData(story);
   return (
     <Head>
       <title>{meta.title}</title>
@@ -20,6 +28,9 @@ export function ArticleSeoHead({ story }: { story: Parameters<typeof articleMeta
       {!!meta.canonicalUrl && <meta property="og:url" content={meta.canonicalUrl} />}
       {!!meta.image && <meta property="og:image" content={meta.image} />}
       <meta name="twitter:card" content={meta.image ? "summary_large_image" : "summary"} />
+      {!!structuredData && (
+        <script type="application/ld+json">{serializeJsonLd(structuredData)}</script>
+      )}
     </Head>
   );
 }

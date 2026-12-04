@@ -17,6 +17,7 @@ import { premiumPreviewConsumerState } from "../../src/growth/premium-consumer";
 import { SOURCE_PARITY_STATIC_ARTICLE_IDS } from "../../src/source-parity/snapshot";
 import { parseArticleContent, type ArticleContentBlock, type ArticleInline } from "../../src/reader/article-content";
 import { ReaderDiscussionPanel } from "../../src/ui/ReaderDiscussion";
+import { ReaderDiscussionSection } from "../../src/ui/ReaderDiscussionSignInPrompt";
 import { READER_LAUNCH_CAPABILITIES } from "../../src/launch/reader-capabilities";
 import { ArticleSeoHead } from "../../src/seo/RouteSeoHead";
 import { headingProps } from "../../src/ui/a11y";
@@ -441,7 +442,7 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
       initialScrollProgress={readPosition.data ?? 0}
       onScrollProgress={persistProgress}
     >
-      <ArticleSeoHead story={story} />
+      {!initialStory && <ArticleSeoHead story={story} />}
       <ArticleToolbar
         textScale={textScale}
         onBack={()=>router.back()}
@@ -583,7 +584,7 @@ export function ArticleReader({ initialStory = null }: { initialStory?: ArticleD
       </View>
 
       <View style={styles.postArticle}>
-        <ReaderDiscussionPanel canonicalStoryId={story.canonicalStoryId} />
+        <ReaderDiscussionSection canonicalStoryId={story.canonicalStoryId} Panel={ReaderDiscussionPanel} />
 
         {!!(story.canonicalUrl ?? story.sourceProvenance?.sourceUrl) && (<Section><SectionHeader title="Original publication" /><View style={styles.sourceBlock}><Pressable accessibilityRole="link" style={[styles.sourceButton,{borderColor:palette.border}]} onPress={()=>void Linking.openURL((story.canonicalUrl ?? story.sourceProvenance?.sourceUrl)!)}><Text style={[styles.sourceButtonText,{color:palette.blue}]}>View article on HealthTimes.co.zw →</Text></Pressable></View></Section>)}
 

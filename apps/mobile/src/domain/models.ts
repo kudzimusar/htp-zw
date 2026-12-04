@@ -3419,6 +3419,7 @@ export interface NewsroomStaffMember {
   createdAt: string;
   activeSessionsCount: number;
   capabilities: string[];
+  publicAuthorId?: string | null;
 }
 
 export interface NewsroomStaffInvitation {

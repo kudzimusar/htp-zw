@@ -16,7 +16,7 @@ const MAX_ARTICLE_LINK_LENGTH = 2048;
 // Session tokens in an auth callback can be long.
 const MAX_CALLBACK_LENGTH = 16384;
 const ARTICLE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/;
-const ACCOUNT_CALLBACK_MODES = new Set(["verification", "recovery", "owner-activation"]);
+const ACCOUNT_CALLBACK_MODES = new Set(["verification", "recovery", "owner-activation", "invite"]);
 
 function parseLink(url: unknown, maxLength: number): URL | null {
   if (typeof url !== "string" || !url || url.length > maxLength) return null;
@@ -89,7 +89,7 @@ export function isRouterOwnedLink(url: string) {
   return parseLink(url, MAX_ARTICLE_LINK_LENGTH)?.protocol === APP_SCHEME;
 }
 
-export type AccountCallback = { mode: "verification" | "recovery" | "owner-activation" | null };
+export type AccountCallback = { mode: "verification" | "recovery" | "owner-activation" | "invite" | null };
 
 // Only a real callback to this app's account route may reach the auth service.
 export function parseAccountCallback(url: string | null): AccountCallback | null {
@@ -105,7 +105,14 @@ export function parseAccountCallback(url: string | null): AccountCallback | null
   const params = new URLSearchParams(parsed.search.slice(1) + "&" + parsed.hash.slice(1));
   const hasCredentials = params.has("code") || (params.has("access_token") && params.has("refresh_token"));
   if (!hasCredentials && !params.has("error")) return null;
-  return { mode: (modes[0] as AccountCallback["mode"]) ?? null };
+  if (modes.length === 1) {
+    return { mode: modes[0] as AccountCallback["mode"] };
+  }
+  const providerType = params.get("type");
+  if (providerType === "invite" || providerType === "recovery") {
+    return { mode: providerType };
+  }
+  return { mode: null };
 }
 
 export type SocialReferralAttribution = {

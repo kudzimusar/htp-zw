@@ -5,7 +5,13 @@ on:
     paths:
       - "apps/mobile/**"
       - "api/commerce.js"
+      - "api/public.js"
       - "lib/ag05-*.js"
+      - "vercel.json"
+      - "scripts/web/prepare-phase4-vercel.js"
+      - "scripts/web/verify-r4-initial-html-evidence.mjs"
+      - "scripts/web/verify-real-react19-discussion.mjs"
+      - "tests/g5-web-edge.test.mjs"
       - "tests/migration/ag05-premium-commerce-teaser.spec.js"
       - "supabase/migrations/20261002060846_ag05_premium_teaser_public_projection.sql"
       - "supabase/migrations/20261002061027_ag05_premium_teaser_helper_privilege_hardening.sql"
@@ -19,7 +25,13 @@ on:
     paths:
       - "apps/mobile/**"
       - "api/commerce.js"
+      - "api/public.js"
       - "lib/ag05-*.js"
+      - "vercel.json"
+      - "scripts/web/prepare-phase4-vercel.js"
+      - "scripts/web/verify-r4-initial-html-evidence.mjs"
+      - "scripts/web/verify-real-react19-discussion.mjs"
+      - "tests/g5-web-edge.test.mjs"
       - "tests/migration/ag05-premium-commerce-teaser.spec.js"
       - "supabase/migrations/20261002060846_ag05_premium_teaser_public_projection.sql"
       - "supabase/migrations/20261002061027_ag05_premium_teaser_helper_privilege_hardening.sql"
@@ -33,7 +45,7 @@ on:
 
 jobs:
   reader-product:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
       CI: "true"
@@ -115,10 +127,52 @@ jobs:
         name: Migrated corpus
         continue-on-error: true
         run: npm --prefix apps/mobile run test:migrated-corpus
-      - id: export_web
-        name: Export Web
+      - id: reader_polish
+        name: Reader R4 mounted discussion & SEO regressions
         continue-on-error: true
-        run: npm run native:export:web
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r4-prejs-evidence
+          npm run test:reader:polish 2>&1 | tee r4-prejs-evidence/reader-polish-r1.tap
+          grep -Eq '^# fail 0$' r4-prejs-evidence/reader-polish-r1.tap
+          grep -Eq '^# skipped 0$' r4-prejs-evidence/reader-polish-r1.tap
+      - id: export_web
+        name: Build Phase 4 Web & generated shells
+        continue-on-error: true
+        env:
+          HT_EXPECTED_BUILD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: npm run build:phase4:web
+      - id: web_edge_prejs
+        name: Pre-JS initial HTML & generated article-shell regressions
+        continue-on-error: true
+        env:
+          HT_REQUIRE_GENERATED_ARTICLE_SHELL: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p r4-prejs-evidence
+          npm run test:web:edge 2>&1 | tee r4-prejs-evidence/g5-web-edge.tap
+          grep -Eq '^# fail 0$' r4-prejs-evidence/g5-web-edge.tap
+          grep -Eq '^# skipped 0$' r4-prejs-evidence/g5-web-edge.tap
+      - id: prejs_evidence
+        name: Capture raw HTTP pre-JS initial HTML evidence & shell hashes
+        continue-on-error: true
+        run: node scripts/web/verify-r4-initial-html-evidence.mjs --out r4-prejs-evidence
+      - name: Install Playwright Chromium for real-React runtime
+        run: npx playwright install --with-deps chromium
+      - id: real_react19
+        name: Real React 19.2.3 Chromium pending-eligibility runtime
+        continue-on-error: true
+        run: node scripts/web/verify-real-react19-discussion.mjs --out r4-prejs-evidence/real-react19
+      - name: Upload R4 pre-JS and discussion evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reader-r4-prejs-and-discussion-evidence
+          path: r4-prejs-evidence/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Assert all required and relevant Reader gates passed
         env:
@@ -137,12 +191,16 @@ jobs:
           CONTENT_CONTRACTS: ${{ steps.content_contracts.outcome }}
           IDENTITY_SECURITY: ${{ steps.identity_security.outcome }}
           MIGRATED: ${{ steps.migrated.outcome }}
+          READER_POLISH: ${{ steps.reader_polish.outcome }}
           EXPORT_WEB: ${{ steps.export_web.outcome }}
+          WEB_EDGE_PREJS: ${{ steps.web_edge_prejs.outcome }}
+          PREJS_EVIDENCE: ${{ steps.prejs_evidence.outcome }}
+          REAL_REACT19: ${{ steps.real_react19.outcome }}
         shell: bash
         run: |
           set -euo pipefail
           failed=0
-          for name in NATIVE_CHECK READER_PRODUCT READER_FIDELITY UI_WF01B_R2 SOURCE_PARITY PREMIUM_HOSPAZ GROWTH_COMMERCIAL UI03 NM05_CONSUMER NM05_LIVE AG05_TEASER FOUNDATION CONTENT_CONTRACTS IDENTITY_SECURITY MIGRATED EXPORT_WEB; do
+          for name in NATIVE_CHECK READER_PRODUCT READER_FIDELITY UI_WF01B_R2 SOURCE_PARITY PREMIUM_HOSPAZ GROWTH_COMMERCIAL UI03 NM05_CONSUMER NM05_LIVE AG05_TEASER FOUNDATION CONTENT_CONTRACTS IDENTITY_SECURITY MIGRATED READER_POLISH EXPORT_WEB WEB_EDGE_PREJS PREJS_EVIDENCE REAL_REACT19; do
             value="${!name}"
             printf '%s=%s\n' "$name" "$value"
             if [[ "$value" != "success" ]]; then failed=1; fi

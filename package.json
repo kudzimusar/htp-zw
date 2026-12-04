@@ -13,6 +13,7 @@
     "migration:validate-provenance": "node scripts/migration/validate-provenance-readiness.js",
     "migration:reconcile-source": "node scripts/migration/reconcile-source-inventory.js",
     "migration:validate-source": "node scripts/migration/validate-source-package.js",
+    "test:newsroom:invites": "node --test tests/harness/ht-newsroom-staff-invitation-r2.test.cjs",
     "test:uat": "playwright test tests/phase12-canonical-uat.spec.js",
     "test:migration": "playwright test tests/migration",
     "test:uat:headed": "playwright test tests/phase12-canonical-uat.spec.js --headed",
@@ -34,7 +35,10 @@
     "test:phase4:browser": "playwright test tests/migration/ag07-phase4-browser.spec.js",
     "verify:phase4:http": "node scripts/web/phase4-live-http-check.js",
     "test:legacy:public-ui": "playwright test tests/uat.spec.js tests/reader.spec.js tests/mobile-quality.spec.js",
-    "test:phase12:dual-serving": "playwright test tests/migration/ag07-phase12-dual-serving.spec.js"
+    "test:phase12:dual-serving": "playwright test tests/migration/ag07-phase12-dual-serving.spec.js",
+    "test:web:edge": "node --test tests/g5-web-edge.test.mjs",
+    "test:reader:polish": "npm --prefix apps/mobile run test:reader-polish",
+    "test:reader:real-react": "node scripts/web/verify-real-react19-discussion.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.55.0",

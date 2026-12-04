@@ -37,6 +37,7 @@
     "test:ui-wf02a": "node --test tests/ui-wf02a-search.test.mjs",
     "test:ui-wf03": "node --test tests/ui-wf03-media.test.mjs",
     "test:ui-wf05": "node --test tests/ui-wf05-reader-completion.test.mjs",
+    "test:reader-polish": "node --test tests/reader-polish-r1.test.mjs",
     "test:ui-nr-native-discovery": "node --test tests/ui-nr-native-discovery.test.mjs",
     "test:ui-nr-native-context": "node --test tests/ui-nr-native-context.test.mjs",
     "test:ht-nr02": "node --test tests/ht-nr02-story-workspace.test.mjs",
