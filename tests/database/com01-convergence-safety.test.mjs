@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { join } from "node:path";
 import { ROOT, disposableDatabase } from "./support/canonical-schema.mjs";
 
@@ -116,10 +117,22 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
     );
     claimPayload = JSON.parse(raw);
     assert.equal(claimPayload.outcome, "claimed");
+    assert.equal(claimPayload.fencing_token, 1);
+    assert.ok(claimPayload.attempt_id);
     assert.equal(claimPayload.eligible_count, 1);
     assert.equal(claimPayload.no_consent_count, 1);
     assert.equal(claimPayload.suppressed_count, 1);
     assert.doesNotMatch(raw, /consented@example\.org|noconsent@example\.org|suppressed@example\.org/);
+
+    // Test A: Active lease with provider_campaign_id NULL blocks same AND different idempotency keys
+    const errSameKeyActive = db.failure(() =>
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${IDS.campaignId}', 'idem-db-1')::text;`
+      )
+    );
+    assert.match(errSameKeyActive, /CAMPAIGN_DISPATCH_IN_PROGRESS/);
 
     const errDifferentKey = db.failure(() =>
       asStaff(
@@ -130,45 +143,99 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
     );
     assert.match(errDifferentKey, /CAMPAIGN_DISPATCH_IN_PROGRESS/);
 
+    // Test B: Active lease with provider_campaign_id ALREADY SET still blocks concurrent same/different keys
+    asService(
+      `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9091', 'sending', 'provider_created', ${claimPayload.fencing_token}, '800', null)::text;`
+    );
+    const errSameKeyWithProviderId = db.failure(() =>
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${IDS.campaignId}', 'idem-db-1')::text;`
+      )
+    );
+    assert.match(errSameKeyWithProviderId, /CAMPAIGN_DISPATCH_IN_PROGRESS/);
+
     const errServiceRpcFromAuthenticated = db.failure(() =>
       asStaff(
         IDS.newsletterEditorUser,
         "sess-nl-1",
-        `select public.communications_get_campaign_dispatch_recipients('${IDS.campaignId}', '${claimPayload.snapshot_hash}')::text;`
+        `select public.communications_get_campaign_dispatch_recipients('${IDS.campaignId}', '${claimPayload.snapshot_hash}', ${claimPayload.fencing_token})::text;`
       )
     );
     assert.match(errServiceRpcFromAuthenticated, /permission denied/);
   });
 
-  await t.test("service_role recipient fetch returns exact eligible set, rejects post-claim suppression drift, and preserves monotonic sent status", () => {
+  await t.test("R3-03 Tests C & D: expired lease recovery increments fencing_token, rejects stale fence, and handles consent drift + sent monotonicity", () => {
     const recipients = JSON.parse(
       asService(
-        `select public.communications_get_campaign_dispatch_recipients('${IDS.campaignId}', '${claimPayload.snapshot_hash}')::text;`
+        `select public.communications_get_campaign_dispatch_recipients('${IDS.campaignId}', '${claimPayload.snapshot_hash}', ${claimPayload.fencing_token})::text;`
       )
     );
     assert.deepEqual(recipients.eligible_emails, ["consented@example.org"]);
     assert.deepEqual(recipients.excluded_emails, ["noconsent@example.org", "suppressed@example.org"]);
 
+    // Test C: Simulate Worker 1 lease expiring while in sending + provider_campaign_id = '9091'
+    db.sql(`
+      update public.audience_campaigns
+      set metadata = metadata || jsonb_build_object('dispatch_lease_expires_at', (now() - interval '30 seconds')::text)
+      where id = '${IDS.campaignId}';
+    `);
+
+    const recoveryClaim = JSON.parse(
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${IDS.campaignId}', 'idem-db-1')::text;`
+      )
+    );
+    assert.equal(recoveryClaim.outcome, "reconcile_existing");
+    assert.equal(recoveryClaim.fencing_token, 2);
+    assert.equal(recoveryClaim.provider_campaign_id, "9091");
+
+    // Stale Worker 1 holding fencing_token = 1 MUST be rejected by both recipients and stage RPCs
+    const staleRecipientsErr = db.failure(() =>
+      asService(
+        `select public.communications_get_campaign_dispatch_recipients('${IDS.campaignId}', '${claimPayload.snapshot_hash}', ${claimPayload.fencing_token})::text;`
+      )
+    );
+    assert.match(staleRecipientsErr, /STALE_DISPATCH_FENCE/);
+
+    const staleStageErr = db.failure(() =>
+      asService(
+        `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9091', 'failed', 'failed', ${claimPayload.fencing_token}, '800', 'stale worker')::text;`
+      )
+    );
+    assert.match(staleStageErr, /STALE_DISPATCH_FENCE/);
+
+    // Recovery Worker 2 still works with fencing_token = 2
+    const worker2Recipients = JSON.parse(
+      asService(
+        `select public.communications_get_campaign_dispatch_recipients('${IDS.campaignId}', '${claimPayload.snapshot_hash}', ${recoveryClaim.fencing_token})::text;`
+      )
+    );
+    assert.deepEqual(worker2Recipients.eligible_emails, ["consented@example.org"]);
+
     // Simulate consent revocation/suppression between claim and send -> ELIGIBILITY_DRIFT_DETECTED
     db.sql(`insert into public.communication_suppressions (email, channel, scope, reason, active) values ('consented@example.org', 'email', 'marketing', 'unsubscribe', true);`);
     const driftErr = db.failure(() =>
       asService(
-        `select public.communications_get_campaign_dispatch_recipients('${IDS.campaignId}', '${claimPayload.snapshot_hash}')::text;`
+        `select public.communications_get_campaign_dispatch_recipients('${IDS.campaignId}', '${claimPayload.snapshot_hash}', ${recoveryClaim.fencing_token})::text;`
       )
     );
     assert.match(driftErr, /ELIGIBILITY_DRIFT_DETECTED/);
 
-    // Record sent stage + verify replay and monotonic protection against downgrade
+    // Record sent stage with active fencing_token = 2 + verify replay and monotonic protection against downgrade
     const sentRes = JSON.parse(
       asService(
-        `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9099', 'sent', 'provider_accepted', '801', null)::text;`
+        `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9091', 'sent', 'provider_accepted', ${recoveryClaim.fencing_token}, '801', null)::text;`
       )
     );
     assert.equal(sentRes.status, "sent");
 
     const downgradeBlocked = JSON.parse(
       asService(
-        `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9999', 'failed', 'failed', '802', 'late')::text;`
+        `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9999', 'failed', 'failed', ${recoveryClaim.fencing_token}, '802', 'late')::text;`
       )
     );
     assert.equal(downgradeBlocked.monotonic_preserved, true);
@@ -182,7 +249,58 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
       )
     );
     assert.equal(replay.outcome, "already_sent");
-    assert.equal(replay.provider_campaign_id, "9099");
+    assert.equal(replay.provider_campaign_id, "9091");
+  });
+
+  await t.test("R3-04: expired provider_creating lease with NULL provider_campaign_id enters durable manual_reconciliation_required hold", () => {
+    const campaignUncertainId = "40000000-0000-4000-8000-000000000099";
+    db.sql(`
+      delete from public.communication_suppressions where email = 'consented@example.org';
+      insert into public.audience_campaigns (id, name, purpose, channel, segment_id, provider, status, subject, text_content, created_by, approved_by, approved_at)
+      values ('${campaignUncertainId}', 'Digest Uncertain', 'NEWSLETTER', 'email', '${IDS.segmentId}', 'brevo', 'approved', 'Health Digest 2', 'Body text', '${IDS.newsletterEditorStaff}', '${IDS.newsletterEditorStaff}', now());
+    `);
+
+    const c1 = JSON.parse(
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${campaignUncertainId}', 'idem-r304-1')::text;`
+      )
+    );
+    assert.equal(c1.outcome, "claimed");
+
+    asService(
+      `select public.communications_record_campaign_dispatch_stage('${campaignUncertainId}', null, 'sending', 'provider_creating', ${c1.fencing_token}, '805', null)::text;`
+    );
+
+    // Expire lease before provider_campaign_id was recorded
+    db.sql(`
+      update public.audience_campaigns
+      set metadata = metadata || jsonb_build_object('dispatch_lease_expires_at', (now() - interval '60 seconds')::text)
+      where id = '${campaignUncertainId}';
+    `);
+
+    const hold = JSON.parse(
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${campaignUncertainId}', 'idem-r304-1')::text;`
+      )
+    );
+    assert.equal(hold.outcome, "manual_reconciliation_required");
+    assert.equal(hold.provider_send_state, "manual_reconciliation_required");
+
+    const rowState = JSON.parse(
+      db.sql(
+        `select jsonb_build_object('status', status, 'send_state', metadata->>'provider_send_state', 'lease_active', (metadata->>'dispatch_lease_active')::boolean)::text from public.audience_campaigns where id = '${campaignUncertainId}';`
+      )
+        .split("\n")
+        .filter((l) => l.startsWith("{"))
+        .at(-1)
+    );
+    assert.equal(rowState.status, "failed");
+    assert.equal(rowState.send_state, "manual_reconciliation_required");
+    assert.equal(rowState.lease_active, false);
   });
 
   await t.test("P1 Correspondence RLS stays strict on contact_profiles while authorized queue roles see scoped contact identity", () => {
@@ -227,5 +345,36 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
       )
     );
     assert.match(readerDenied, /Communications capability required/);
+  });
+
+  await t.test("candidate ROLLBACK SCRIPT cleanly drops all 4 candidate functions and candidate re-apply restores them", () => {
+    const candidateSql = fs.readFileSync(CANDIDATE_MIGRATION, "utf8");
+    const rollbackMatch = candidateSql.match(/-- ROLLBACK SCRIPT[^\n]*\n((?:--[^\n]*\n?)+)$/);
+    assert.ok(rollbackMatch, "Expected ROLLBACK SCRIPT block at end of candidate migration");
+    const rollbackSql = rollbackMatch[1]
+      .split("\n")
+      .map((line) => line.replace(/^--\s?/, ""))
+      .join("\n");
+
+    db.sql(rollbackSql);
+
+    const remainingCount = db
+      .sql(
+        `select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('communications_claim_campaign_dispatch','communications_get_campaign_dispatch_recipients','communications_record_campaign_dispatch_stage','communications_list_authorized_threads');`
+      )
+      .trim()
+      .split("\n")
+      .at(-1);
+    assert.equal(remainingCount, "0");
+
+    db.applyFile(CANDIDATE_MIGRATION);
+    const restoredCount = db
+      .sql(
+        `select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname in ('communications_claim_campaign_dispatch','communications_get_campaign_dispatch_recipients','communications_record_campaign_dispatch_stage','communications_list_authorized_threads');`
+      )
+      .trim()
+      .split("\n")
+      .at(-1);
+    assert.equal(restoredCount, "4");
   });
 });
