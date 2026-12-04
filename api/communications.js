@@ -19,6 +19,7 @@ function config() {
     brevoApiKey: process.env.BREVO_API_KEY || '',
     brevoSenderEmail: process.env.COM01_BREVO_SENDER_EMAIL || '',
     brevoSenderName: process.env.COM01_BREVO_SENDER_NAME || 'HealthTimes',
+    brevoSnapshotFolderId: process.env.COM01_BREVO_SNAPSHOT_FOLDER_ID || '',
     brevoWebhookToken: process.env.COM01_BREVO_WEBHOOK_TOKEN || '',
     brevoListNewsletter: process.env.COM01_BREVO_LIST_NEWSLETTER || '',
     brevoListBreaking: process.env.COM01_BREVO_LIST_BREAKING_NEWS || '',
@@ -47,13 +48,31 @@ function parseCookies(req) {
   return out;
 }
 
-function sameOrigin(req) {
-  const origin = req.headers.origin;
-  if (!origin) return true;
+function expectedHost(req) {
+  return String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+}
+
+function isLoopbackHost(host) {
+  const name = String(host || '').split(':')[0].toLowerCase();
+  return name === 'localhost' || name === '127.0.0.1' || name === '[::1]';
+}
+
+function sameOrigin(req, { requireOriginHeader = false } = {}) {
+  const origin = String(req.headers.origin || '').trim();
+  if (!origin) return !requireOriginHeader;
   try {
     const parsed = new URL(origin);
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
-    return parsed.host === host;
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = expectedHost(req);
+    if (!host || parsed.host.toLowerCase() !== host) return false;
+    if (parsed.origin !== origin) return false;
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    const expectedProtocol = forwardedProto === 'http' || forwardedProto === 'https'
+      ? forwardedProto + ':'
+      : (isLoopbackHost(host) ? parsed.protocol : 'https:');
+    if (!isLoopbackHost(host) && parsed.protocol !== 'https:') return false;
+    if (forwardedProto && parsed.protocol !== expectedProtocol) return false;
+    return true;
   } catch {
     return false;
   }
@@ -66,9 +85,12 @@ function timingSafeString(a, b) {
 }
 
 function requireCsrf(req) {
-  if (!sameOrigin(req)) return false;
+  if (!sameOrigin(req, { requireOriginHeader: true })) return false;
   const cookies = parseCookies(req);
-  return timingSafeString(cookies[COOKIE_CSRF], req.headers['x-htp-csrf']);
+  const cookieCsrf = String(cookies[COOKIE_CSRF] || '').trim();
+  const headerCsrf = String(req.headers['x-htp-csrf'] || '').trim();
+  if (cookieCsrf.length < 16 || headerCsrf.length < 16) return false;
+  return timingSafeString(cookieCsrf, headerCsrf);
 }
 
 function clientIp(req) {
@@ -175,7 +197,7 @@ function isBearerClientOptIn(req) {
 
 async function requireStaffToken(req) {
   const bearerOptIn = isBearerClientOptIn(req);
-  if (bearerOptIn && req.method === 'POST' && (!req.headers.origin || !sameOrigin(req))) {
+  if (bearerOptIn && req.method === 'POST' && !sameOrigin(req, { requireOriginHeader: true })) {
     const error = new Error('Origin check failed.');
     error.status = 403;
     throw error;
@@ -398,109 +420,411 @@ function escapeHtmlText(text) {
     .replace(/>/g, '&gt;');
 }
 
-async function recordCampaignResult(campaignId, providerCampaignId, status, errorMessage) {
-  await rpc('communications_record_campaign_result', {
+async function recordCampaignDispatchStage(
+  campaignId,
+  providerCampaignId,
+  status,
+  providerSendState,
+  snapshotListId,
+  errorMessage
+) {
+  return rpc('communications_record_campaign_dispatch_stage', {
     p_campaign_id: campaignId,
     p_provider_campaign_id: providerCampaignId || null,
     p_status: status,
+    p_provider_send_state: providerSendState,
+    p_snapshot_list_id: snapshotListId ? String(snapshotListId) : null,
     p_error: errorMessage ? String(errorMessage).slice(0, 1000) : null
   }, { service: true });
 }
 
-async function sendBrevoCampaign(prepared) {
+async function brevoJsonRequest(url, { method = 'GET', apiKey, body } = {}) {
+  const headers = {
+    'api-key': apiKey,
+    accept: 'application/json'
+  };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const response = await fetch(url, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  const raw = await response.text();
+  let data = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { data = { raw }; }
+  return { ok: response.ok, status: response.status, data };
+}
+
+function normalizeEmailList(values) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of Array.isArray(values) ? values : []) {
+    const email = String(raw || '').trim().toLowerCase();
+    if (email && email.includes('@') && !seen.has(email)) {
+      seen.add(email);
+      out.push(email);
+    }
+  }
+  return out.sort();
+}
+
+async function fetchBrevoListEmails(listId, apiKey) {
+  const collected = [];
+  const limit = 500;
+  let offset = 0;
+  for (let page = 0; page < 50; page += 1) {
+    const res = await brevoJsonRequest(
+      'https://api.brevo.com/v3/contacts/lists/' + encodeURIComponent(String(listId)) + '/contacts?limit=' + limit + '&offset=' + offset,
+      { method: 'GET', apiKey }
+    );
+    if (!res.ok) {
+      const error = new Error('Brevo snapshot list verification failed (HTTP ' + res.status + ').');
+      error.status = 502;
+      throw error;
+    }
+    const batch = Array.isArray(res.data && res.data.contacts) ? res.data.contacts : [];
+    for (const contact of batch) {
+      const email = String(contact && contact.email ? contact.email : '').trim().toLowerCase();
+      if (email) collected.push(email);
+    }
+    const total = Number(res.data && res.data.count);
+    if (batch.length < limit || (Number.isFinite(total) && collected.length >= total)) break;
+    offset += limit;
+  }
+  return normalizeEmailList(collected);
+}
+
+async function sendBrevoCampaignNow(providerCampaignId, apiKey) {
+  const sendRes = await brevoJsonRequest(
+    'https://api.brevo.com/v3/emailCampaigns/' + encodeURIComponent(String(providerCampaignId)) + '/sendNow',
+    { method: 'POST', apiKey }
+  );
+  if (!sendRes.ok) {
+    const reason = (sendRes.data && (sendRes.data.message || sendRes.data.code)) || ('Brevo sendNow HTTP ' + sendRes.status);
+    const error = new Error('Newsletter provider dispatch failed.');
+    error.status = 502;
+    error.provider = reason;
+    throw error;
+  }
+}
+
+async function reconcileExistingBrevoCampaign(claimed) {
   const c = config();
-  const campaignId = String(prepared && prepared.campaign_id ? prepared.campaign_id : '');
-  if (!c.brevoApiKey || !c.brevoSenderEmail) {
+  const campaignId = String(claimed.campaign_id);
+  const providerCampaignId = String(claimed.provider_campaign_id || '').trim();
+  const baseResponse = {
+    campaignId,
+    provider: 'brevo',
+    providerCampaignId,
+    snapshotListId: claimed.snapshot_list_id ? String(claimed.snapshot_list_id) : undefined,
+    snapshotHash: claimed.snapshot_hash || undefined,
+    idempotencyKey: claimed.idempotency_key || ('campaign:' + campaignId),
+    eligibleCount: Number(claimed.eligible_count || 0),
+    noConsentCount: Number(claimed.no_consent_count || 0),
+    suppressedCount: Number(claimed.suppressed_count || 0)
+  };
+
+  if (claimed.outcome === 'already_sent') {
+    return {
+      ...baseResponse,
+      status: 'sent',
+      deliveryState: 'provider-accepted',
+      idempotentReplay: true
+    };
+  }
+
+  if (!providerCampaignId) {
+    const error = new Error('Campaign dispatch is already in progress.');
+    error.status = 409;
+    throw error;
+  }
+
+  if (!c.brevoApiKey) {
+    const error = new Error('Brevo campaign reconciliation requires BREVO_API_KEY.');
+    error.status = 503;
+    throw error;
+  }
+
+  const remote = await brevoJsonRequest(
+    'https://api.brevo.com/v3/emailCampaigns/' + encodeURIComponent(providerCampaignId),
+    { method: 'GET', apiKey: c.brevoApiKey }
+  );
+  if (!remote.ok) {
+    const error = new Error('Unable to inspect existing Brevo campaign state.');
+    error.status = 502;
+    error.reconciliationRequired = true;
+    error.providerCampaignId = providerCampaignId;
+    throw error;
+  }
+
+  const remoteStatus = String(remote.data && remote.data.status ? remote.data.status : '').toLowerCase();
+  if (['sent', 'queued', 'inprocess', 'in_process'].includes(remoteStatus)) {
+    try {
+      await recordCampaignDispatchStage(campaignId, providerCampaignId, 'sent', 'provider_accepted', claimed.snapshot_list_id || null, null);
+    } catch {
+      const error = new Error('Brevo accepted dispatch but local ledger recording failed; retry with the same idempotencyKey to reconcile without resending.');
+      error.status = 503;
+      error.reconciliationRequired = true;
+      error.providerAccepted = true;
+      error.providerCampaignId = providerCampaignId;
+      error.idempotencyKey = baseResponse.idempotencyKey;
+      throw error;
+    }
+    return {
+      ...baseResponse,
+      status: 'sent',
+      deliveryState: 'provider-accepted',
+      reconciled: true
+    };
+  }
+
+  if (remoteStatus === 'draft') {
+    const expectedListId = Number(claimed.snapshot_list_id);
+    const remoteListIds = Array.isArray(remote.data?.recipients?.listIds)
+      ? remote.data.recipients.listIds.map(Number)
+      : [];
+    if (!Number.isInteger(expectedListId) || expectedListId <= 0 || remoteListIds.length !== 1 || remoteListIds[0] !== expectedListId) {
+      await recordCampaignDispatchStage(campaignId, providerCampaignId, 'failed', 'failed', claimed.snapshot_list_id || null, 'REMOTE_RECIPIENT_LIST_MISMATCH').catch(() => {});
+      const error = new Error('Existing Brevo draft campaign list binding does not match snapshot.');
+      error.status = 409;
+      throw error;
+    }
+
+    try {
+      await sendBrevoCampaignNow(providerCampaignId, c.brevoApiKey);
+    } catch (err) {
+      await recordCampaignDispatchStage(campaignId, providerCampaignId, 'failed', 'send_failed', String(expectedListId), err.provider || err.message).catch(() => {});
+      err.reconciliationRequired = true;
+      err.providerCampaignId = providerCampaignId;
+      throw err;
+    }
+
+    try {
+      await recordCampaignDispatchStage(campaignId, providerCampaignId, 'sent', 'provider_accepted', String(expectedListId), null);
+    } catch {
+      const error = new Error('Brevo accepted dispatch but local ledger recording failed; retry with the same idempotencyKey to reconcile without resending.');
+      error.status = 503;
+      error.reconciliationRequired = true;
+      error.providerAccepted = true;
+      error.providerCampaignId = providerCampaignId;
+      error.idempotencyKey = baseResponse.idempotencyKey;
+      throw error;
+    }
+
+    return {
+      ...baseResponse,
+      status: 'sent',
+      deliveryState: 'provider-accepted',
+      reconciled: true
+    };
+  }
+
+  const error = new Error('Existing Brevo campaign is in unexpected state: ' + (remoteStatus || 'unknown'));
+  error.status = 409;
+  error.reconciliationRequired = true;
+  error.providerCampaignId = providerCampaignId;
+  throw error;
+}
+
+async function sendBrevoCampaign(claimed) {
+  if (claimed && claimed.outcome && claimed.outcome !== 'claimed') {
+    return reconcileExistingBrevoCampaign(claimed);
+  }
+
+  const c = config();
+  const campaignId = String(claimed && claimed.campaign_id ? claimed.campaign_id : '');
+  const snapshotFolderId = Number(c.brevoSnapshotFolderId);
+  if (!c.brevoApiKey || !c.brevoSenderEmail || !Number.isInteger(snapshotFolderId) || snapshotFolderId <= 0) {
     const missing = [
       !c.brevoApiKey && 'BREVO_API_KEY',
-      !c.brevoSenderEmail && 'COM01_BREVO_SENDER_EMAIL'
+      !c.brevoSenderEmail && 'COM01_BREVO_SENDER_EMAIL',
+      (!Number.isInteger(snapshotFolderId) || snapshotFolderId <= 0) && 'COM01_BREVO_SNAPSHOT_FOLDER_ID'
     ].filter(Boolean).join(',');
     try {
-      await recordCampaignResult(campaignId, null, 'failed', 'Brevo campaign sending is not configured: ' + missing);
+      await recordCampaignDispatchStage(campaignId, null, 'failed', 'failed', null, 'Brevo campaign sending is not configured: ' + missing);
     } catch {}
     const error = new Error('Brevo campaign sending is not configured: ' + missing);
     error.status = 503;
     throw error;
   }
 
-  const listId = Number(prepared.brevo_list_id);
-  if (!Number.isInteger(listId) || listId <= 0) {
+  const baseListId = Number(claimed.brevo_list_id);
+  if (!Number.isInteger(baseListId) || baseListId <= 0) {
     try {
-      await recordCampaignResult(campaignId, null, 'failed', 'Invalid Brevo destination list ID.');
+      await recordCampaignDispatchStage(campaignId, null, 'failed', 'failed', null, 'Invalid Brevo destination list ID.');
     } catch {}
     const error = new Error('Invalid Brevo destination list ID.');
     error.status = 400;
     throw error;
   }
 
-  await recordCampaignResult(campaignId, null, 'sending', null);
+  let recipientSnapshot;
+  try {
+    recipientSnapshot = await rpc('communications_get_campaign_dispatch_recipients', {
+      p_campaign_id: campaignId,
+      p_expected_snapshot_hash: claimed.snapshot_hash
+    }, { service: true });
+  } catch (err) {
+    await recordCampaignDispatchStage(campaignId, null, 'failed', 'failed', null, err.message || 'ELIGIBILITY_DRIFT_DETECTED').catch(() => {});
+    if ((err && err.backend && err.backend.code === '40001') || String(err.message || '').includes('ELIGIBILITY_DRIFT_DETECTED')) {
+      const driftError = new Error('Canonical consent or suppression changed before dispatch; send aborted.');
+      driftError.status = 409;
+      throw driftError;
+    }
+    throw err;
+  }
 
-  const htmlContent = (typeof prepared.html_content === 'string' && prepared.html_content.trim())
-    ? prepared.html_content
-    : ('<p>' + escapeHtmlText(prepared.text_content || prepared.subject || '') + '</p>');
+  const eligibleEmails = normalizeEmailList(recipientSnapshot && recipientSnapshot.eligible_emails);
+  const excludedEmails = normalizeEmailList(recipientSnapshot && recipientSnapshot.excluded_emails);
+  const excludedSet = new Set(excludedEmails);
+  if (eligibleEmails.length === 0) {
+    await recordCampaignDispatchStage(campaignId, null, 'failed', 'failed', null, 'NO_ELIGIBLE_RECIPIENTS').catch(() => {});
+    const error = new Error('Marketing send denied: no consented, unsuppressed recipients.');
+    error.status = 403;
+    throw error;
+  }
+
+  if (excludedEmails.length > 0) {
+    const removeRes = await brevoJsonRequest(
+      'https://api.brevo.com/v3/contacts/lists/' + encodeURIComponent(String(baseListId)) + '/contacts/remove',
+      { method: 'POST', apiKey: c.brevoApiKey, body: { emails: excludedEmails } }
+    );
+    if (!removeRes.ok) {
+      await recordCampaignDispatchStage(campaignId, null, 'failed', 'failed', null, 'BREVO_EXCLUDED_CONTACT_REMOVAL_FAILED').catch(() => {});
+      const error = new Error('Failed to purge excluded recipients from Brevo list.');
+      error.status = 502;
+      throw error;
+    }
+  }
+
+  for (const email of eligibleEmails) {
+    const upsertRes = await brevoJsonRequest('https://api.brevo.com/v3/contacts', {
+      method: 'POST',
+      apiKey: c.brevoApiKey,
+      body: { email, updateEnabled: true }
+    });
+    if (!upsertRes.ok) {
+      await recordCampaignDispatchStage(campaignId, null, 'failed', 'failed', null, 'BREVO_CONTACT_UPSERT_FAILED').catch(() => {});
+      const error = new Error('Failed to synchronize eligible contact with Brevo.');
+      error.status = 502;
+      throw error;
+    }
+  }
+
+  const listName = 'ht-snap-' + campaignId.slice(0, 8) + '-' + String(claimed.snapshot_hash || '').slice(0, 8);
+  const createListRes = await brevoJsonRequest('https://api.brevo.com/v3/contacts/lists', {
+    method: 'POST',
+    apiKey: c.brevoApiKey,
+    body: { name: listName, folderId: snapshotFolderId }
+  });
+  if (!createListRes.ok || createListRes.data?.id === undefined || createListRes.data?.id === null) {
+    await recordCampaignDispatchStage(campaignId, null, 'failed', 'failed', null, 'BREVO_SNAPSHOT_LIST_CREATE_FAILED').catch(() => {});
+    const error = new Error('Failed to create isolated Brevo snapshot list.');
+    error.status = 502;
+    throw error;
+  }
+  const snapshotListId = Number(createListRes.data.id);
+
+  const addRes = await brevoJsonRequest(
+    'https://api.brevo.com/v3/contacts/lists/' + encodeURIComponent(String(snapshotListId)) + '/contacts/add',
+    { method: 'POST', apiKey: c.brevoApiKey, body: { emails: eligibleEmails } }
+  );
+  if (!addRes.ok) {
+    await recordCampaignDispatchStage(campaignId, null, 'failed', 'failed', String(snapshotListId), 'BREVO_SNAPSHOT_LIST_ADD_FAILED').catch(() => {});
+    const error = new Error('Failed to populate isolated Brevo snapshot list.');
+    error.status = 502;
+    throw error;
+  }
+
+  const verifiedEmails = await fetchBrevoListEmails(snapshotListId, c.brevoApiKey);
+  const exactMatch =
+    verifiedEmails.length === eligibleEmails.length &&
+    verifiedEmails.every((email, index) => email === eligibleEmails[index] && !excludedSet.has(email));
+
+  if (!exactMatch) {
+    await recordCampaignDispatchStage(campaignId, null, 'failed', 'failed', String(snapshotListId), 'RECIPIENT_SET_MISMATCH').catch(() => {});
+    const error = new Error('Brevo snapshot list verification failed; unexpected or ineligible recipient detected.');
+    error.status = 409;
+    throw error;
+  }
+
+  await recordCampaignDispatchStage(campaignId, null, 'sending', 'snapshot_synced', String(snapshotListId), null);
+
+  const htmlContent = (typeof claimed.html_content === 'string' && claimed.html_content.trim())
+    ? claimed.html_content
+    : ('<p>' + escapeHtmlText(claimed.text_content || claimed.subject || '') + '</p>');
 
   const createPayload = {
-    name: String(prepared.name || 'HealthTimes Campaign').slice(0, 180),
-    subject: String(prepared.subject || 'HealthTimes Update').slice(0, 200),
+    name: String(claimed.name || 'HealthTimes Campaign').slice(0, 180),
+    subject: String(claimed.subject || 'HealthTimes Update').slice(0, 200),
     sender: {
       name: c.brevoSenderName || 'HealthTimes',
       email: c.brevoSenderEmail
     },
     type: 'classic',
     htmlContent,
-    recipients: { listIds: [listId] }
+    recipients: { listIds: [snapshotListId] }
   };
 
-  const createRes = await fetch('https://api.brevo.com/v3/emailCampaigns', {
+  const createRes = await brevoJsonRequest('https://api.brevo.com/v3/emailCampaigns', {
     method: 'POST',
-    headers: {
-      'api-key': c.brevoApiKey,
-      'Content-Type': 'application/json',
-      accept: 'application/json'
-    },
-    body: JSON.stringify(createPayload)
+    apiKey: c.brevoApiKey,
+    body: createPayload
   });
-  const createRaw = await createRes.text();
-  let createData = {};
-  try { createData = createRaw ? JSON.parse(createRaw) : {}; } catch { createData = { raw: createRaw }; }
 
-  if (!createRes.ok || createData.id === undefined || createData.id === null) {
-    const reason = createData.message || createData.code || ('Brevo campaign create HTTP ' + createRes.status);
-    await recordCampaignResult(campaignId, null, 'failed', reason);
+  if (!createRes.ok || createRes.data?.id === undefined || createRes.data?.id === null) {
+    const reason = (createRes.data && (createRes.data.message || createRes.data.code)) || ('Brevo campaign create HTTP ' + createRes.status);
+    await recordCampaignDispatchStage(campaignId, null, 'failed', 'failed', String(snapshotListId), reason).catch(() => {});
     const error = new Error('Newsletter provider campaign creation failed.');
     error.status = 502;
     error.provider = reason;
     throw error;
   }
 
-  const providerCampaignId = String(createData.id);
-  const sendRes = await fetch('https://api.brevo.com/v3/emailCampaigns/' + encodeURIComponent(providerCampaignId) + '/sendNow', {
-    method: 'POST',
-    headers: {
-      'api-key': c.brevoApiKey,
-      accept: 'application/json'
-    }
-  });
-  if (!sendRes.ok) {
-    const sendRaw = await sendRes.text();
-    let sendData = {};
-    try { sendData = sendRaw ? JSON.parse(sendRaw) : {}; } catch { sendData = { raw: sendRaw }; }
-    const reason = sendData.message || sendData.code || ('Brevo sendNow HTTP ' + sendRes.status);
-    await recordCampaignResult(campaignId, providerCampaignId, 'failed', reason);
-    const error = new Error('Newsletter provider dispatch failed.');
-    error.status = 502;
-    error.provider = reason;
+  const providerCampaignId = String(createRes.data.id);
+  try {
+    await recordCampaignDispatchStage(campaignId, providerCampaignId, 'sending', 'provider_created', String(snapshotListId), null);
+  } catch {
+    const error = new Error('Failed to record Brevo campaign identity before dispatch.');
+    error.status = 503;
+    error.reconciliationRequired = true;
+    error.providerCampaignId = providerCampaignId;
     throw error;
   }
 
-  await recordCampaignResult(campaignId, providerCampaignId, 'sent', null);
+  try {
+    await sendBrevoCampaignNow(providerCampaignId, c.brevoApiKey);
+  } catch (err) {
+    await recordCampaignDispatchStage(campaignId, providerCampaignId, 'failed', 'send_failed', String(snapshotListId), err.provider || err.message).catch(() => {});
+    err.reconciliationRequired = true;
+    err.providerCampaignId = providerCampaignId;
+    throw err;
+  }
+
+  try {
+    await recordCampaignDispatchStage(campaignId, providerCampaignId, 'sent', 'provider_accepted', String(snapshotListId), null);
+  } catch {
+    const error = new Error('Brevo accepted dispatch but local ledger recording failed; retry with the same idempotencyKey to reconcile without resending.');
+    error.status = 503;
+    error.reconciliationRequired = true;
+    error.providerAccepted = true;
+    error.providerCampaignId = providerCampaignId;
+    error.idempotencyKey = claimed.idempotency_key || ('campaign:' + campaignId);
+    throw error;
+  }
+
   return {
+    campaignId,
     provider: 'brevo',
     providerCampaignId,
+    snapshotListId: String(snapshotListId),
+    snapshotHash: claimed.snapshot_hash || undefined,
+    idempotencyKey: claimed.idempotency_key || ('campaign:' + campaignId),
     status: 'sent',
-    eligibleCount: Number(prepared.eligible_count || 0),
-    noConsentCount: Number(prepared.no_consent_count || 0),
-    suppressedCount: Number(prepared.suppressed_count || 0)
+    deliveryState: 'provider-accepted',
+    eligibleCount: eligibleEmails.length,
+    noConsentCount: Number(claimed.no_consent_count || 0),
+    suppressedCount: Number(claimed.suppressed_count || 0)
   };
 }
 
@@ -516,7 +840,13 @@ function providerHealth() {
     brevo: {
       configured: Boolean(c.brevoApiKey),
       senderConfigured: Boolean(c.brevoSenderEmail),
-      campaignSendConfigured: Boolean(c.brevoApiKey && c.brevoSenderEmail),
+      snapshotFolderConfigured: Boolean(Number.isInteger(Number(c.brevoSnapshotFolderId)) && Number(c.brevoSnapshotFolderId) > 0),
+      campaignSendConfigured: Boolean(
+        c.brevoApiKey &&
+        c.brevoSenderEmail &&
+        Number.isInteger(Number(c.brevoSnapshotFolderId)) &&
+        Number(c.brevoSnapshotFolderId) > 0
+      ),
       webhookVerificationConfigured: Boolean(c.brevoWebhookToken),
       newsletterListConfigured: Boolean(c.brevoListNewsletter),
       breakingNewsListConfigured: Boolean(c.brevoListBreaking),
@@ -683,7 +1013,7 @@ async function handle(req, res) {
 
     if (action === 'signup') {
       if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'POST required.' });
-      if (!sameOrigin(req)) return json(res, 403, { ok: false, error: 'Origin check failed.' });
+      if (!sameOrigin(req, { requireOriginHeader: true })) return json(res, 403, { ok: false, error: 'Origin check failed.' });
 
       const email = String(body.email || '').trim().toLowerCase();
       const purpose = String(body.purpose || 'NEWSLETTER').toUpperCase();
@@ -726,7 +1056,7 @@ async function handle(req, res) {
 
     if (req.method !== 'POST') return json(res, 405, { ok: false, error: 'POST required.' });
     if (isBearerClientOptIn(req)) {
-      if (!req.headers.origin || !sameOrigin(req)) {
+      if (!sameOrigin(req, { requireOriginHeader: true })) {
         return json(res, 403, { ok: false, error: 'Origin check failed.' });
       }
     } else if (!requireCsrf(req)) {
@@ -750,11 +1080,18 @@ async function handle(req, res) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(campaignId)) {
         return json(res, 400, { ok: false, error: 'Valid canonical campaign UUID is required.' });
       }
-      const prepared = await rpc('communications_prepare_campaign_send', {
-        p_campaign_id: campaignId
+      const rawIdem = body.idempotencyKey !== undefined && body.idempotencyKey !== null
+        ? String(body.idempotencyKey).trim()
+        : '';
+      if (rawIdem && (!/^[A-Za-z0-9._:-]{8,120}$/.test(rawIdem))) {
+        return json(res, 400, { ok: false, error: 'Invalid campaign dispatch idempotency key format.' });
+      }
+      const claimed = await rpc('communications_claim_campaign_dispatch', {
+        p_campaign_id: campaignId,
+        p_idempotency_key: rawIdem || null
       }, { token });
-      const send = await sendBrevoCampaign(prepared);
-      return json(res, 200, { ok: true, campaignId: prepared.campaign_id, ...send });
+      const send = await sendBrevoCampaign(claimed);
+      return json(res, 200, { ok: true, ...send });
     }
 
     return json(res, 400, { ok: false, error: 'Unknown communications action.' });
@@ -764,10 +1101,21 @@ async function handle(req, res) {
       backendCode === '42501' ? 403 :
       backendCode === '22023' ? 400 :
       backendCode === 'P0002' ? 404 :
+      (backendCode === '55P03' || backendCode === '23505' || backendCode === '40001') ? 409 :
       Number(error && error.status) || 500;
     const safeStatus = status >= 400 && status < 600 ? status : 500;
-    const message = safeStatus >= 500 ? 'Communications request failed safely.' : String((error && error.message) || 'Request denied.');
-    return json(res, safeStatus, { ok: false, error: message });
+    const defaultSafe = safeStatus === 503 && error && error.reconciliationRequired
+      ? String(error.message || 'Communications reconciliation required.')
+      : 'Communications request failed safely.';
+    const message = safeStatus >= 500 ? defaultSafe : String((error && error.message) || 'Request denied.');
+    const extra = {};
+    if (error && error.reconciliationRequired) {
+      extra.reconciliationRequired = true;
+      if (error.providerAccepted) extra.providerAccepted = true;
+      if (error.providerCampaignId) extra.providerCampaignId = String(error.providerCampaignId);
+      if (error.idempotencyKey) extra.idempotencyKey = String(error.idempotencyKey);
+    }
+    return json(res, safeStatus, { ok: false, error: message, ...extra });
   }
 }
 

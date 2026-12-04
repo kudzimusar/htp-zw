@@ -2585,6 +2585,11 @@ export interface NewsroomCampaignDispatchResult {
   provider: "brevo";
   providerCampaignId: string;
   status: "sent" | "failed" | "sending";
+  deliveryState?: "provider-accepted" | "failed" | "sending";
+  idempotentReplay?: boolean;
+  reconciled?: boolean;
+  snapshotListId?: string;
+  idempotencyKey?: string;
   eligibleCount: number;
   noConsentCount: number;
   suppressedCount: number;
@@ -2668,6 +2673,7 @@ export interface CorrespondenceProviderHealth {
   brevo: {
     configured: boolean;
     senderConfigured?: boolean;
+    snapshotFolderConfigured?: boolean;
     campaignSendConfigured?: boolean;
     webhookVerificationConfigured: boolean;
     newsletterListConfigured: boolean;

@@ -103,6 +103,48 @@ export function createNewsroomCorrespondenceService(
     }): Promise<CorrespondenceThreadItem[]> {
       const client = getClient();
       await requireAccessToken(client);
+
+      const rpcRes = await client.rpc("communications_list_authorized_threads", {
+        p_queue_key: options?.queueKey && options.queueKey !== "all" ? options.queueKey : null,
+        p_status: options?.status && options.status !== "all" ? options.status : null,
+        p_limit: options?.limit ?? 50
+      });
+
+      if (!rpcRes.error && Array.isArray(rpcRes.data)) {
+        return rpcRes.data
+          .filter((row: any) => row && isValidUuid(row.id))
+          .map((row: any): CorrespondenceThreadItem => ({
+            id: String(row.id),
+            channelId: row.channel_id ? String(row.channel_id) : null,
+            queueKey: String(row.queue_key || "newsroom"),
+            contactId: String(row.contact_id || ""),
+            contactEmail: row.contact_email ? String(row.contact_email) : null,
+            contactName: row.contact_name ? String(row.contact_name) : null,
+            subject: String(row.subject || "(no subject)"),
+            status: String(row.status || "open"),
+            priority: String(row.priority || "normal"),
+            assignedStaffId: row.assigned_staff_id ? String(row.assigned_staff_id) : null,
+            linkedStoryId: row.linked_story_id ? String(row.linked_story_id) : null,
+            lastMessageAt: row.last_message_at ? String(row.last_message_at) : null,
+            closedAt: row.closed_at ? String(row.closed_at) : null,
+            createdAt: String(row.created_at || ""),
+            updatedAt: String(row.updated_at || "")
+          }));
+      }
+
+      const rpcMsg = String(rpcRes.error?.message || "");
+      const missingRpc =
+        rpcRes.error &&
+        (rpcMsg.includes("Could not find the function") ||
+          rpcMsg.includes("does not exist") ||
+          rpcMsg.includes("42883"));
+      if (rpcRes.error && !missingRpc) {
+        throw new NewsroomCorrespondenceError(
+          rpcMsg || "Failed to load authorized correspondence threads.",
+          "RPC_ERROR"
+        );
+      }
+
       let query = client
         .from("communication_threads")
         .select(
@@ -311,6 +353,7 @@ export function createNewsroomCorrespondenceService(
         brevo: {
           configured: Boolean(providers.brevo?.configured),
           senderConfigured: Boolean(providers.brevo?.senderConfigured),
+          snapshotFolderConfigured: Boolean(providers.brevo?.snapshotFolderConfigured),
           campaignSendConfigured: Boolean(providers.brevo?.campaignSendConfigured),
           webhookVerificationConfigured: Boolean(providers.brevo?.webhookVerificationConfigured),
           newsletterListConfigured: Boolean(providers.brevo?.newsletterListConfigured),

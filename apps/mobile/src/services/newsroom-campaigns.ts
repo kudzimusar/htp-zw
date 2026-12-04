@@ -553,7 +553,8 @@ export function createNewsroomCampaignService(
     },
 
     async dispatchCampaign(
-      campaignId: string
+      campaignId: string,
+      idempotencyKey?: string
     ): Promise<NewsroomCampaignDispatchResult> {
       if (!isValidCampaignUuid(campaignId)) {
         throw new NewsroomCampaignError(
@@ -581,7 +582,12 @@ export function createNewsroomCampaignService(
           "x-htp-client": "newsroom-bearer-v1",
           Authorization: `Bearer ${accessToken}`
         },
-        body: JSON.stringify({ campaignId: campaignId.trim() })
+        body: JSON.stringify({
+          campaignId: campaignId.trim(),
+          ...(idempotencyKey && idempotencyKey.trim()
+            ? { idempotencyKey: idempotencyKey.trim() }
+            : {})
+        })
       });
 
       let payload: any = null;
@@ -619,6 +625,24 @@ export function createNewsroomCampaignService(
           payload.status === "sent" || payload.status === "sending"
             ? payload.status
             : "failed",
+        deliveryState:
+          payload.deliveryState === "provider-accepted" ||
+          payload.deliveryState === "sending" ||
+          payload.deliveryState === "failed"
+            ? payload.deliveryState
+            : payload.status === "sent"
+              ? "provider-accepted"
+              : "sending",
+        idempotentReplay: Boolean(payload.idempotentReplay),
+        reconciled: Boolean(payload.reconciled),
+        snapshotListId:
+          typeof payload.snapshotListId === "string" && payload.snapshotListId.trim()
+            ? payload.snapshotListId.trim()
+            : undefined,
+        idempotencyKey:
+          typeof payload.idempotencyKey === "string" && payload.idempotencyKey.trim()
+            ? payload.idempotencyKey.trim()
+            : undefined,
         eligibleCount: Number(payload.eligibleCount ?? 0),
         noConsentCount: Number(payload.noConsentCount ?? 0),
         suppressedCount: Number(payload.suppressedCount ?? 0)

@@ -692,12 +692,16 @@ export function StudioNewsletterDeskView({
           testID="newsletter-dispatch-receipt-card"
         >
           <Text style={styles.handoffTitle}>
-            Brevo Campaign Dispatched — Status: {activeDispatch.status.toUpperCase()}
+            Accepted by Brevo ({activeDispatch.deliveryState || "provider-accepted"}) — Status:{" "}
+            {activeDispatch.status.toUpperCase()}
           </Text>
           <Text style={styles.handoffSubtitle}>
             Provider: {activeDispatch.provider} • Campaign Ref:{" "}
-            {activeDispatch.providerCampaignId || "Pending"} • Eligible Recipients:{" "}
-            {activeDispatch.eligibleCount}
+            {activeDispatch.providerCampaignId || "Pending"}
+            {activeDispatch.snapshotListId
+              ? ` • Isolated Snapshot List: ${activeDispatch.snapshotListId}`
+              : ""}
+            {" "}• Eligible Recipients: {activeDispatch.eligibleCount} (recipient delivery tracked asynchronously via webhooks)
           </Text>
         </View>
       )}
@@ -1924,7 +1928,7 @@ export function StudioNewsletterDesk() {
           await services.newsroomCampaigns.dispatchCampaign(campaignId);
         setDispatchResult(result);
         setFeedbackMessage(
-          `Campaign dispatched via Brevo (${result.eligibleCount} eligible consented recipients).`
+          `Campaign accepted by Brevo (${result.deliveryState || "provider-accepted"}, ${result.eligibleCount} eligible consented recipients; final delivery recorded via webhook).`
         );
         await loadWorkspace(debouncedSearch);
         setSelectedCampaignId(campaignId);

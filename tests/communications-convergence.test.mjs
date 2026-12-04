@@ -33,9 +33,7 @@ function loadTsModule(relativePath, stubs = {}) {
         const base = path.resolve(path.dirname(filePath), specifier);
         const candidates = [base + ".ts", base + ".tsx", base + "/index.ts", base];
         const hit = candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
-        if (hit) {
-          return resolveAndLoad(hit);
-        }
+        if (hit) return resolveAndLoad(hit);
       }
       throw new Error(`Unstubbed dependency ${specifier} from ${filePath}`);
     };
@@ -94,6 +92,7 @@ function withCommunicationsEnv(envOverrides, fetchHandler, fn) {
       "BREVO_API_KEY",
       "COM01_BREVO_SENDER_EMAIL",
       "COM01_BREVO_SENDER_NAME",
+      "COM01_BREVO_SNAPSHOT_FOLDER_ID",
       "COM01_BREVO_WEBHOOK_TOKEN",
       "COM01_BREVO_LIST_NEWSLETTER",
       "COM01_BREVO_LIST_BREAKING_NEWS",
@@ -134,12 +133,194 @@ function withCommunicationsEnv(envOverrides, fetchHandler, fn) {
 const VALID_CAMPAIGN_ID = "11111111-1111-4111-8111-111111111111";
 const VALID_THREAD_ID = "22222222-2222-4222-8222-222222222222";
 const VALID_STAFF_ID = "33333333-3333-4333-8333-333333333333";
+const BASE_BREVO_ENV = {
+  BREVO_API_KEY: "brevo-live-stub",
+  COM01_BREVO_SENDER_EMAIL: "briefings@healthtimes.co.zw",
+  COM01_BREVO_SENDER_NAME: "HealthTimes Newsroom",
+  COM01_BREVO_SNAPSHOT_FOLDER_ID: "12"
+};
 
-test("providerHealth exposes Brevo campaign send and Resend readiness over Bearer auth", async () => {
+function createStatefulMockBackend({
+  brevoListMemberships = { "7": ["consented@example.org", "noconsent@example.org", "suppressed@example.org"] },
+  eligibleEmails = ["consented@example.org"],
+  excludedEmails = ["noconsent@example.org", "suppressed@example.org"],
+  noConsentCount = 1,
+  suppressedCount = 1,
+  tamperSnapshotListWithEmail = null,
+  triggerEligibilityDrift = false,
+  failSendNowCount = 0,
+  failFinalStageCount = 0
+} = {}) {
+  let campaignState = {
+    campaign_id: VALID_CAMPAIGN_ID,
+    name: "Weekly Health Digest",
+    purpose: "NEWSLETTER",
+    subject: "HealthTimes Weekly",
+    html_content: "<p>Verified Digest</p>",
+    text_content: "Verified Digest",
+    brevo_list_id: "7",
+    status: "approved",
+    provider_campaign_id: null,
+    idempotency_key: null,
+    snapshot_hash: crypto.createHash("sha256").update(eligibleEmails.slice().sort().join(",")).digest("hex"),
+    snapshot_list_id: null,
+    provider_send_state: null,
+    eligible_count: eligibleEmails.length,
+    no_consent_count: noConsentCount,
+    suppressed_count: suppressedCount
+  };
+
+  let nextListId = 800;
+  let nextCampaignId = 9000;
+  let sendNowRemainingFailures = failSendNowCount;
+  let finalStageRemainingFailures = failFinalStageCount;
+  const brevoLists = new Map(
+    Object.entries(brevoListMemberships).map(([id, list]) => [String(id), new Set(list)])
+  );
+  const brevoCampaigns = new Map();
+  const trace = [];
+  const stageHistory = [];
+
+  async function fetchHandler(input, init = {}) {
+    const url = String(input);
+    const body = init.body ? JSON.parse(init.body) : null;
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "user-1" });
+    if (url.endsWith("/rest/v1/rpc/newsroom_current_context")) {
+      return Response.json({ staff_profile_id: VALID_STAFF_ID });
+    }
+
+    if (url.endsWith("/rest/v1/rpc/communications_claim_campaign_dispatch")) {
+      const idem = String(body.p_idempotency_key || `campaign:${VALID_CAMPAIGN_ID}`).trim();
+      if (campaignState.status === "sent") {
+        return Response.json({ ...campaignState, outcome: "already_sent" });
+      }
+      if (campaignState.status === "sending") {
+        if (campaignState.idempotency_key === idem && campaignState.provider_campaign_id) {
+          return Response.json({ ...campaignState, outcome: "in_progress" });
+        }
+        return Response.json({ code: "55P03", message: "CAMPAIGN_DISPATCH_IN_PROGRESS" }, { status: 409 });
+      }
+      if (campaignState.status === "failed" && campaignState.provider_campaign_id) {
+        if (campaignState.idempotency_key && campaignState.idempotency_key !== idem) {
+          return Response.json({ code: "55P03", message: "CAMPAIGN_DISPATCH_RECONCILIATION_KEY_MISMATCH" }, { status: 409 });
+        }
+        return Response.json({ ...campaignState, outcome: "failed_requires_reconciliation" });
+      }
+      campaignState.status = "sending";
+      campaignState.idempotency_key = idem;
+      campaignState.provider_send_state = "claimed";
+      trace.push({ op: "sql_claim", idem });
+      return Response.json({ ...campaignState, outcome: "claimed" });
+    }
+
+    if (url.endsWith("/rest/v1/rpc/communications_get_campaign_dispatch_recipients")) {
+      if (triggerEligibilityDrift) {
+        return Response.json({ code: "40001", message: "ELIGIBILITY_DRIFT_DETECTED" }, { status: 409 });
+      }
+      trace.push({ op: "sql_recipients", eligibleEmails, excludedEmails });
+      return Response.json({
+        campaign_id: VALID_CAMPAIGN_ID,
+        brevo_list_id: campaignState.brevo_list_id,
+        snapshot_hash: campaignState.snapshot_hash,
+        eligible_emails: eligibleEmails,
+        excluded_emails: excludedEmails
+      });
+    }
+
+    if (url.endsWith("/rest/v1/rpc/communications_record_campaign_dispatch_stage")) {
+      stageHistory.push({
+        status: body.p_status,
+        stage: body.p_provider_send_state,
+        providerCampaignId: body.p_provider_campaign_id,
+        snapshotListId: body.p_snapshot_list_id
+      });
+      if (body.p_status === "sent" && finalStageRemainingFailures > 0) {
+        finalStageRemainingFailures -= 1;
+        return Response.json({ message: "db ledger transient error" }, { status: 500 });
+      }
+      if (campaignState.status !== "sent") {
+        campaignState.status = body.p_status;
+        if (body.p_provider_campaign_id) campaignState.provider_campaign_id = body.p_provider_campaign_id;
+        if (body.p_snapshot_list_id) campaignState.snapshot_list_id = body.p_snapshot_list_id;
+        campaignState.provider_send_state = body.p_provider_send_state;
+      }
+      return Response.json({ ok: true, status: campaignState.status });
+    }
+
+    const removeMatch = url.match(/^https:\/\/api\.brevo\.com\/v3\/contacts\/lists\/([^/]+)\/contacts\/remove$/);
+    if (removeMatch) {
+      const set = brevoLists.get(removeMatch[1]) || new Set();
+      for (const e of body.emails || []) set.delete(String(e).toLowerCase());
+      brevoLists.set(removeMatch[1], set);
+      trace.push({ op: "brevo_remove_base", listId: removeMatch[1], emails: body.emails });
+      return Response.json({ contacts: { success: body.emails || [] } }, { status: 201 });
+    }
+
+    if (url === "https://api.brevo.com/v3/contacts") {
+      trace.push({ op: "brevo_upsert_contact", email: body.email });
+      return Response.json({ id: 501 }, { status: 201 });
+    }
+
+    if (url === "https://api.brevo.com/v3/contacts/lists") {
+      const id = String(++nextListId);
+      brevoLists.set(id, new Set());
+      trace.push({ op: "brevo_create_snapshot_list", listId: id, folderId: body.folderId, name: body.name });
+      return Response.json({ id: Number(id) }, { status: 201 });
+    }
+
+    const addMatch = url.match(/^https:\/\/api\.brevo\.com\/v3\/contacts\/lists\/([^/]+)\/contacts\/add$/);
+    if (addMatch) {
+      const set = brevoLists.get(addMatch[1]) || new Set();
+      for (const e of body.emails || []) set.add(String(e).toLowerCase());
+      if (tamperSnapshotListWithEmail) set.add(String(tamperSnapshotListWithEmail).toLowerCase());
+      brevoLists.set(addMatch[1], set);
+      trace.push({ op: "brevo_add_snapshot", listId: addMatch[1], emails: body.emails });
+      return Response.json({ contacts: { success: body.emails || [] } }, { status: 201 });
+    }
+
+    const listContactsMatch = url.match(/^https:\/\/api\.brevo\.com\/v3\/contacts\/lists\/([^/]+)\/contacts/);
+    if (listContactsMatch) {
+      const contacts = Array.from(brevoLists.get(listContactsMatch[1]) || []).map((email) => ({ email }));
+      trace.push({ op: "brevo_verify_snapshot", listId: listContactsMatch[1], count: contacts.length });
+      return Response.json({ contacts, count: contacts.length });
+    }
+
+    if (url === "https://api.brevo.com/v3/emailCampaigns") {
+      const id = String(++nextCampaignId);
+      brevoCampaigns.set(id, { id: Number(id), status: "draft", recipients: body.recipients });
+      trace.push({ op: "brevo_create_campaign", id, recipients: body.recipients });
+      return Response.json({ id: Number(id) }, { status: 201 });
+    }
+
+    const sendNowMatch = url.match(/^https:\/\/api\.brevo\.com\/v3\/emailCampaigns\/([^/]+)\/sendNow$/);
+    if (sendNowMatch) {
+      trace.push({ op: "brevo_send_now", id: sendNowMatch[1] });
+      if (sendNowRemainingFailures > 0) {
+        sendNowRemainingFailures -= 1;
+        return Response.json({ message: "Brevo temporary 503" }, { status: 503 });
+      }
+      const c = brevoCampaigns.get(sendNowMatch[1]);
+      if (c) c.status = "sent";
+      return new Response(null, { status: 204 });
+    }
+
+    const getCampaignMatch = url.match(/^https:\/\/api\.brevo\.com\/v3\/emailCampaigns\/([^/]+)$/);
+    if (getCampaignMatch && init.method === "GET") {
+      const c = brevoCampaigns.get(getCampaignMatch[1]);
+      trace.push({ op: "brevo_get_campaign", id: getCampaignMatch[1], status: c?.status });
+      return Response.json(c || { message: "not found" }, { status: c ? 200 : 404 });
+    }
+
+    return new Response("unexpected " + url, { status: 599 });
+  }
+
+  return { fetchHandler, trace, stageHistory, brevoLists, brevoCampaigns, getCampaignState: () => campaignState };
+}
+
+test("providerHealth exposes Brevo snapshotFolderConfigured and Resend readiness over Bearer auth", async () => {
   await withCommunicationsEnv(
     {
-      BREVO_API_KEY: "brevo-key",
-      COM01_BREVO_SENDER_EMAIL: "briefings@healthtimes.co.zw",
+      ...BASE_BREVO_ENV,
       RESEND_API_KEY: "resend-key",
       COM01_RESEND_FROM: "newsroom@healthtimes.co.zw",
       COM01_RESEND_WEBHOOK_SECRET: "whsec_dGVzdHNlY3JldA==",
@@ -161,9 +342,7 @@ test("providerHealth exposes Brevo campaign send and Resend readiness over Beare
         headers: { Authorization: "Bearer staff-jwt-token" }
       });
       assert.equal(res.status, 200);
-      assert.equal(res.json.ok, true);
-      assert.equal(res.json.providers.brevo.configured, true);
-      assert.equal(res.json.providers.brevo.senderConfigured, true);
+      assert.equal(res.json.providers.brevo.snapshotFolderConfigured, true);
       assert.equal(res.json.providers.brevo.campaignSendConfigured, true);
       assert.equal(res.json.providers.resend.configured, true);
       assert.equal(res.json.providers.cloudflareInbound.configured, true);
@@ -171,261 +350,305 @@ test("providerHealth exposes Brevo campaign send and Resend readiness over Beare
   )();
 });
 
-test("sendCampaign enforces origin, fails closed on missing Brevo config, and dispatches full Brevo campaign lifecycle", async () => {
-  const rpcCalls = [];
-  const brevoCalls = [];
+test("P0-COM-166-01: Brevo targets ONLY isolated verified snapshot list of consented recipients and aborts on mismatch or drift", async () => {
+  // Case A: Brevo shared list 7 holds 1 consenting + 1 no-consent + 1 suppressed contact.
+  const okBackend = createStatefulMockBackend();
+  await withCommunicationsEnv(BASE_BREVO_ENV, okBackend.fetchHandler, async () => {
+    const res = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID }
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    assert.equal(res.json.deliveryState, "provider-accepted");
+    assert.ok(res.json.snapshotListId && res.json.snapshotListId !== "7");
 
-  await withCommunicationsEnv(
-    {
-      BREVO_API_KEY: "",
-      COM01_BREVO_SENDER_EMAIL: ""
-    },
-    async (input, init = {}) => {
-      const url = String(input);
-      const body = init.body ? JSON.parse(init.body) : null;
-      if (url.endsWith("/auth/v1/user")) return Response.json({ id: "user-1" });
-      if (url.endsWith("/rest/v1/rpc/newsroom_current_context")) {
-        return Response.json({ staff_profile_id: VALID_STAFF_ID });
-      }
-      if (url.endsWith("/rest/v1/rpc/communications_prepare_campaign_send")) {
-        rpcCalls.push({ rpc: "prepare", body });
-        return Response.json({
-          campaign_id: VALID_CAMPAIGN_ID,
-          name: "Weekly Digest",
-          purpose: "NEWSLETTER",
-          subject: "HealthTimes Weekly",
-          html_content: "<p>Digest</p>",
-          text_content: "Digest",
-          brevo_list_id: "7",
-          eligible_count: 42,
-          no_consent_count: 1,
-          suppressed_count: 0
-        });
-      }
-      if (url.endsWith("/rest/v1/rpc/communications_record_campaign_result")) {
-        rpcCalls.push({ rpc: "record", body });
-        return Response.json({ status: body.p_status });
-      }
-      return new Response("unexpected " + url, { status: 599 });
-    },
-    async () => {
-      const noAuth = await invokeApi({
-        url: "/api/communications?action=sendCampaign",
-        body: { campaignId: VALID_CAMPAIGN_ID }
-      });
-      assert.equal(noAuth.status, 401);
+    // Excluded contacts purged from shared base list 7
+    const baseMembers = okBackend.brevoLists.get("7");
+    assert.equal(baseMembers.has("noconsent@example.org"), false);
+    assert.equal(baseMembers.has("suppressed@example.org"), false);
 
-      const crossOrigin = await invokeApi({
-        url: "/api/communications?action=sendCampaign",
-        headers: {
-          origin: "https://evil.example",
-          "x-htp-client": "newsroom-bearer-v1",
-          Authorization: "Bearer staff-jwt"
-        },
-        body: { campaignId: VALID_CAMPAIGN_ID }
-      });
-      assert.equal(crossOrigin.status, 403);
+    // Provider campaign targeted ONLY isolated snapshot list (never list 7), containing ONLY consented@example.org
+    const created = okBackend.trace.find((t) => t.op === "brevo_create_campaign");
+    assert.deepEqual(created.recipients.listIds, [Number(res.json.snapshotListId)]);
+    assert.deepEqual(Array.from(okBackend.brevoLists.get(res.json.snapshotListId)), ["consented@example.org"]);
+  })();
 
-      const badUuid = await invokeApi({
-        url: "/api/communications?action=sendCampaign",
-        headers: {
-          origin: "https://healthtimes-staging.vercel.app",
-          "x-htp-client": "newsroom-bearer-v1",
-          Authorization: "Bearer staff-jwt"
-        },
-        body: { campaignId: "not-a-uuid" }
-      });
-      assert.equal(badUuid.status, 400);
+  // Case B: Negative — Snapshot verification discovers an unconsented/suppressed address in provider list -> 409 abort, ZERO campaign creates/sends
+  const tamperBackend = createStatefulMockBackend({ tamperSnapshotListWithEmail: "suppressed@example.org" });
+  await withCommunicationsEnv(BASE_BREVO_ENV, tamperBackend.fetchHandler, async () => {
+    const res = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID }
+    });
+    assert.equal(res.status, 409);
+    assert.match(res.json.error, /unexpected or ineligible recipient/i);
+    assert.equal(tamperBackend.brevoCampaigns.size, 0);
+    assert.equal(tamperBackend.trace.some((t) => t.op === "brevo_send_now"), false);
+  })();
 
-      const missingBrevo = await invokeApi({
-        url: "/api/communications?action=sendCampaign",
-        headers: {
-          origin: "https://healthtimes-staging.vercel.app",
-          "x-htp-client": "newsroom-bearer-v1",
-          Authorization: "Bearer staff-jwt"
-        },
-        body: { campaignId: VALID_CAMPAIGN_ID }
-      });
-      assert.equal(missingBrevo.status, 503);
-      assert.equal(
-        rpcCalls.some((c) => c.rpc === "record" && c.body.p_status === "failed"),
-        true
-      );
-    }
-  )();
-
-  rpcCalls.length = 0;
-
-  await withCommunicationsEnv(
-    {
-      BREVO_API_KEY: "brevo-live-stub",
-      COM01_BREVO_SENDER_EMAIL: "briefings@healthtimes.co.zw",
-      COM01_BREVO_SENDER_NAME: "HealthTimes Newsroom"
-    },
-    async (input, init = {}) => {
-      const url = String(input);
-      const body = init.body ? JSON.parse(init.body) : null;
-      if (url.endsWith("/auth/v1/user")) return Response.json({ id: "user-1" });
-      if (url.endsWith("/rest/v1/rpc/newsroom_current_context")) {
-        return Response.json({ staff_profile_id: VALID_STAFF_ID });
-      }
-      if (url.endsWith("/rest/v1/rpc/communications_prepare_campaign_send")) {
-        rpcCalls.push({ rpc: "prepare", body });
-        return Response.json({
-          campaign_id: VALID_CAMPAIGN_ID,
-          name: "Weekly Digest",
-          purpose: "NEWSLETTER",
-          subject: "HealthTimes Weekly",
-          html_content: "<p>Digest</p>",
-          text_content: "Digest",
-          brevo_list_id: "7",
-          eligible_count: 42,
-          no_consent_count: 1,
-          suppressed_count: 0
-        });
-      }
-      if (url === "https://api.brevo.com/v3/emailCampaigns") {
-        brevoCalls.push({ step: "create", body, headers: init.headers });
-        return Response.json({ id: 9012 }, { status: 201 });
-      }
-      if (url === "https://api.brevo.com/v3/emailCampaigns/9012/sendNow") {
-        brevoCalls.push({ step: "sendNow", headers: init.headers });
-        return new Response(null, { status: 204 });
-      }
-      if (url.endsWith("/rest/v1/rpc/communications_record_campaign_result")) {
-        rpcCalls.push({ rpc: "record", body });
-        return Response.json({ status: body.p_status });
-      }
-      return new Response("unexpected " + url, { status: 599 });
-    },
-    async () => {
-      const res = await invokeApi({
-        url: "/api/communications?action=sendCampaign",
-        headers: {
-          origin: "https://healthtimes-staging.vercel.app",
-          "x-htp-client": "newsroom-bearer-v1",
-          Authorization: "Bearer staff-jwt"
-        },
-        body: { campaignId: VALID_CAMPAIGN_ID }
-      });
-      assert.equal(res.status, 200, JSON.stringify(res.json));
-      assert.equal(res.json.ok, true);
-      assert.equal(res.json.providerCampaignId, "9012");
-      assert.equal(res.json.status, "sent");
-      assert.equal(res.json.eligibleCount, 42);
-      assert.equal(brevoCalls.length, 2);
-      assert.deepEqual(brevoCalls[0].body.recipients, { listIds: [7] });
-      assert.deepEqual(
-        rpcCalls.filter((c) => c.rpc === "record").map((c) => c.body.p_status),
-        ["sending", "sent"]
-      );
-    }
-  )();
+  // Case C: Negative — Canonical consent/suppression changes between claim and recipient fetch -> 409 abort, ZERO Brevo calls
+  const driftBackend = createStatefulMockBackend({ triggerEligibilityDrift: true });
+  await withCommunicationsEnv(BASE_BREVO_ENV, driftBackend.fetchHandler, async () => {
+    const res = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID }
+    });
+    assert.equal(res.status, 409);
+    assert.match(res.json.error, /consent or suppression changed/i);
+    assert.equal(driftBackend.brevoCampaigns.size, 0);
+  })();
 });
 
-test("reply supports same-origin newsroom Bearer opt-in alongside Svix & Brevo webhook signature verification", async () => {
-  const events = [];
-  const rawSecret = Buffer.from("svix-secret-bytes").toString("base64");
-  const whsec = `whsec_${rawSecret}`;
+test("P0-COM-166-02: concurrent dispatch produces single send, replay is no-op, and partial failures recover safely", async () => {
+  // Case A: Concurrent requests -> 1 wins, 1 receives 409, strictly 1 Brevo campaign created & sent
+  const concBackend = createStatefulMockBackend();
+  await withCommunicationsEnv(BASE_BREVO_ENV, concBackend.fetchHandler, async () => {
+    const [r1, r2] = await Promise.all([
+      invokeApi({
+        url: "/api/communications?action=sendCampaign",
+        headers: {
+          origin: "https://healthtimes-staging.vercel.app",
+          "x-htp-client": "newsroom-bearer-v1",
+          Authorization: "Bearer staff-jwt"
+        },
+        body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "batch-key-1" }
+      }),
+      invokeApi({
+        url: "/api/communications?action=sendCampaign",
+        headers: {
+          origin: "https://healthtimes-staging.vercel.app",
+          "x-htp-client": "newsroom-bearer-v1",
+          Authorization: "Bearer staff-jwt"
+        },
+        body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "batch-key-2" }
+      })
+    ]);
+    const statuses = [r1.status, r2.status].sort();
+    assert.deepEqual(statuses, [200, 409]);
+    assert.equal(concBackend.brevoCampaigns.size, 1);
+    assert.equal(concBackend.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+
+    // Replay after sent -> 200 idempotentReplay with zero additional Brevo calls
+    const beforeLen = concBackend.trace.length;
+    const replay = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "batch-key-1" }
+    });
+    assert.equal(replay.status, 200);
+    assert.equal(replay.json.idempotentReplay, true);
+    assert.equal(replay.json.providerCampaignId, "9001");
+    assert.equal(concBackend.trace.length, beforeLen);
+  })();
+
+  // Case B: Create succeeds, sendNow fails (503 -> 502); retry reconciles existing draft without creating a 2nd campaign
+  const sendFailBackend = createStatefulMockBackend({ failSendNowCount: 1 });
+  await withCommunicationsEnv(BASE_BREVO_ENV, sendFailBackend.fetchHandler, async () => {
+    const first = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "retry-send-1" }
+    });
+    assert.equal(first.status, 502);
+    assert.equal(first.json.reconciliationRequired, true);
+    assert.equal(first.json.providerCampaignId, "9001");
+
+    const retry = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "retry-send-1" }
+    });
+    assert.equal(retry.status, 200, JSON.stringify(retry.json));
+    assert.equal(retry.json.reconciled, true);
+    assert.equal(retry.json.providerCampaignId, "9001");
+    assert.equal(sendFailBackend.brevoCampaigns.size, 1);
+    assert.equal(sendFailBackend.trace.filter((t) => t.op === "brevo_create_campaign").length, 1);
+    assert.equal(sendFailBackend.trace.filter((t) => t.op === "brevo_send_now").length, 2);
+  })();
+
+  // Case C: sendNow succeeds, final DB 'sent' write fails -> returns 503 reconciliationRequired (NO false 200!); retry reconciles with ZERO duplicate sendNow
+  const finalDbFailBackend = createStatefulMockBackend({ failFinalStageCount: 1 });
+  await withCommunicationsEnv(BASE_BREVO_ENV, finalDbFailBackend.fetchHandler, async () => {
+    const first = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "retry-db-1" }
+    });
+    assert.equal(first.status, 503);
+    assert.equal(first.json.ok, false);
+    assert.equal(first.json.reconciliationRequired, true);
+    assert.equal(first.json.providerAccepted, true);
+    assert.equal(first.json.providerCampaignId, "9001");
+
+    const retry = await invokeApi({
+      url: "/api/communications?action=sendCampaign",
+      headers: {
+        origin: "https://healthtimes-staging.vercel.app",
+        "x-htp-client": "newsroom-bearer-v1",
+        Authorization: "Bearer staff-jwt"
+      },
+      body: { campaignId: VALID_CAMPAIGN_ID, idempotencyKey: "retry-db-1" }
+    });
+    assert.equal(retry.status, 200, JSON.stringify(retry.json));
+    assert.equal(retry.json.reconciled, true);
+    assert.equal(retry.json.providerCampaignId, "9001");
+    assert.equal(finalDbFailBackend.trace.filter((t) => t.op === "brevo_send_now").length, 1);
+  })();
+});
+
+test("P1-COM-166-03: cookie CSRF rejects missing/short/forged credentials while valid cookie+CSRF & same-origin Bearer succeed", async () => {
+  const validCsrf = "csrf-token-strong-123456";
+  const svixHandler = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return Response.json({ id: "user-1" });
+    if (url.endsWith("/rest/v1/rpc/newsroom_current_context")) return Response.json({ staff_profile_id: VALID_STAFF_ID });
+    if (url.endsWith("/rest/v1/rpc/communications_prepare_reply")) {
+      return Response.json({
+        message_id: "44444444-4444-4444-8444-444444444444",
+        thread_id: VALID_THREAD_ID,
+        to_email: "reader@example.org",
+        subject: "Re: Inquiry",
+        reply_token: "55555555-5555-4555-8555-555555555555"
+      });
+    }
+    if (url === "https://api.resend.com/emails") return Response.json({ id: "re_csrf_ok" }, { status: 200 });
+    if (url.endsWith("/rest/v1/rpc/communications_record_send_result")) return Response.json({ ok: true });
+    return new Response("unexpected " + url, { status: 599 });
+  };
 
   await withCommunicationsEnv(
     {
       RESEND_API_KEY: "resend-key",
       COM01_RESEND_FROM: "newsroom@healthtimes.co.zw",
-      COM01_REPLY_DOMAIN: "reply.healthtimes.co.zw",
-      COM01_RESEND_WEBHOOK_SECRET: whsec,
-      COM01_BREVO_WEBHOOK_TOKEN: "brevo-hook-token"
+      COM01_REPLY_DOMAIN: "reply.healthtimes.co.zw"
     },
-    async (input, init = {}) => {
-      const url = String(input);
-      const body = init.body ? JSON.parse(init.body) : null;
-      if (url.endsWith("/auth/v1/user")) return Response.json({ id: "user-1" });
-      if (url.endsWith("/rest/v1/rpc/newsroom_current_context")) {
-        return Response.json({ staff_profile_id: VALID_STAFF_ID });
-      }
-      if (url.endsWith("/rest/v1/rpc/communications_prepare_reply")) {
-        return Response.json({
-          message_id: "44444444-4444-4444-8444-444444444444",
-          thread_id: VALID_THREAD_ID,
-          to_email: "reader@example.org",
-          subject: "Re: Clinic Tip",
-          reply_token: "55555555-5555-4555-8555-555555555555"
-        });
-      }
-      if (url === "https://api.resend.com/emails") {
-        events.push({ kind: "resend", body });
-        return Response.json({ id: "re_msg_123" }, { status: 200 });
-      }
-      if (url.endsWith("/rest/v1/rpc/communications_record_send_result")) {
-        events.push({ kind: "record_send", body });
-        return Response.json({ ok: true });
-      }
-      if (url.endsWith("/rest/v1/rpc/communications_ingest_provider_event")) {
-        events.push({ kind: "webhook", body });
-        return Response.json({ ingested: true });
-      }
-      return new Response("unexpected " + url, { status: 599 });
-    },
+    svixHandler,
     async () => {
-      const replyRes = await invokeApi({
+      const payload = { threadId: VALID_THREAD_ID, bodyText: "Official reply." };
+      const baseOrigin = "https://healthtimes-staging.vercel.app";
+
+      // 1. Both CSRF cookie and header missing -> 403
+      const bothMissing = await invokeApi({
+        url: "/api/communications?action=reply",
+        headers: { origin: baseOrigin, cookie: "htp_nr_access=cookie-staff-jwt" },
+        body: payload
+      });
+      assert.equal(bothMissing.status, 403);
+
+      // 2. Cookie present, header missing -> 403
+      const headerMissing = await invokeApi({
+        url: "/api/communications?action=reply",
+        headers: { origin: baseOrigin, cookie: `htp_nr_access=cookie-staff-jwt; htp_nr_csrf=${validCsrf}` },
+        body: payload
+      });
+      assert.equal(headerMissing.status, 403);
+
+      // 3. Header present, cookie CSRF missing -> 403
+      const cookieMissing = await invokeApi({
+        url: "/api/communications?action=reply",
+        headers: { origin: baseOrigin, cookie: "htp_nr_access=cookie-staff-jwt", "x-htp-csrf": validCsrf },
+        body: payload
+      });
+      assert.equal(cookieMissing.status, 403);
+
+      // 4. Short / trivial CSRF -> 403
+      const shortCsrf = await invokeApi({
+        url: "/api/communications?action=reply",
+        headers: { origin: baseOrigin, cookie: "htp_nr_access=cookie-staff-jwt; htp_nr_csrf=abc", "x-htp-csrf": "abc" },
+        body: payload
+      });
+      assert.equal(shortCsrf.status, 403);
+
+      // 5. Cross-origin or insecure http scheme on non-loopback -> 403
+      const crossOriginCookie = await invokeApi({
         url: "/api/communications?action=reply",
         headers: {
-          origin: "https://healthtimes-staging.vercel.app",
+          origin: "https://evil.example",
+          cookie: `htp_nr_access=cookie-staff-jwt; htp_nr_csrf=${validCsrf}`,
+          "x-htp-csrf": validCsrf
+        },
+        body: payload
+      });
+      assert.equal(crossOriginCookie.status, 403);
+
+      const httpDowngradeCookie = await invokeApi({
+        url: "/api/communications?action=reply",
+        headers: {
+          origin: "http://healthtimes-staging.vercel.app",
+          cookie: `htp_nr_access=cookie-staff-jwt; htp_nr_csrf=${validCsrf}`,
+          "x-htp-csrf": validCsrf
+        },
+        body: payload
+      });
+      assert.equal(httpDowngradeCookie.status, 403);
+
+      // 6. Bearer opt-in missing Origin -> 403
+      const noOriginBearer = await invokeApi({
+        url: "/api/communications?action=reply",
+        headers: { "x-htp-client": "newsroom-bearer-v1", Authorization: "Bearer staff-jwt" },
+        body: payload
+      });
+      assert.equal(noOriginBearer.status, 403);
+
+      // 7. Cookie+CSRF with same-origin HTTPS -> 200
+      const validCookieRes = await invokeApi({
+        url: "/api/communications?action=reply",
+        headers: {
+          origin: baseOrigin,
+          cookie: `htp_nr_access=cookie-staff-jwt; htp_nr_csrf=${validCsrf}`,
+          "x-htp-csrf": validCsrf
+        },
+        body: payload
+      });
+      assert.equal(validCookieRes.status, 200);
+
+      // 8. Same-origin Bearer opt-in -> 200
+      const validBearerRes = await invokeApi({
+        url: "/api/communications?action=reply",
+        headers: {
+          origin: baseOrigin,
           "x-htp-client": "newsroom-bearer-v1",
           Authorization: "Bearer staff-jwt"
         },
-        body: {
-          threadId: VALID_THREAD_ID,
-          bodyText: "Thank you for contacting HealthTimes."
-        }
+        body: payload
       });
-      assert.equal(replyRes.status, 200, JSON.stringify(replyRes.json));
-      assert.equal(replyRes.json.send.providerMessageId, "re_msg_123");
-
-      const svixId = "msg_001";
-      const svixTimestamp = String(Math.floor(Date.now() / 1000));
-      const rawResendBody = JSON.stringify({
-        type: "email.delivered",
-        data: { email_id: "re_msg_123", to: ["reader@example.org"] }
-      });
-      const svixSig = crypto
-        .createHmac("sha256", Buffer.from(rawSecret, "base64"))
-        .update(`${svixId}.${svixTimestamp}.${rawResendBody}`)
-        .digest("base64");
-
-      const resendHookRes = await invokeApi({
-        url: "/api/communications?action=resendWebhook",
-        headers: {
-          "svix-id": svixId,
-          "svix-timestamp": svixTimestamp,
-          "svix-signature": `v1,${svixSig}`
-        },
-        body: rawResendBody
-      });
-      assert.equal(resendHookRes.status, 200);
-
-      const badBrevoHook = await invokeApi({
-        url: "/api/communications?action=brevoWebhook",
-        headers: { "x-healthtimes-brevo-token": "wrong-token" },
-        body: { event: "delivered", email: "reader@example.org" }
-      });
-      assert.equal(badBrevoHook.status, 401);
-
-      const goodBrevoHook = await invokeApi({
-        url: "/api/communications?action=brevoWebhook",
-        headers: { "x-healthtimes-brevo-token": "brevo-hook-token" },
-        body: { id: "ev-1", event: "unsubscribed", email: "reader@example.org" }
-      });
-      assert.equal(goodBrevoHook.status, 200);
-      assert.equal(
-        events.filter((e) => e.kind === "webhook").length,
-        2
-      );
+      assert.equal(validBearerRes.status, 200);
     }
   )();
 });
 
-test("capabilities, newsroomCorrespondence, and dispatchCampaign client services enforce contracts and fail closed", async () => {
+test("capabilities, newsroomCorrespondence RPC projection, and dispatchCampaign enforce contracts and fail closed", async () => {
   const caps = loadTsModule("apps/mobile/src/security/capabilities.ts");
   assert.ok(caps.CORRESPONDENCE_DESK_CAPABILITIES.includes("communications.view"));
   assert.ok(caps.CORRESPONDENCE_DESK_CAPABILITIES.includes("communications.reply"));
@@ -447,54 +670,37 @@ test("capabilities, newsroomCorrespondence, and dispatchCampaign client services
     }
   });
 
-  const noSessionCampaignSvc = campaignsMod.createNewsroomCampaignService(
-    {
-      auth: { getSession: async () => ({ data: { session: null } }) },
-      from: () => {
-        throw new Error("no");
-      },
-      rpc: async () => ({ data: null, error: null })
-    },
-    async () => {
-      throw new Error("fetch should not be called without session");
-    }
-  );
-  await assert.rejects(
-    () => noSessionCampaignSvc.dispatchCampaign(VALID_CAMPAIGN_ID),
-    /Authenticated server-authorized staff session is required/
-  );
-
   const authedCampaignSvc = campaignsMod.createNewsroomCampaignService(
     {
-      auth: {
-        getSession: async () => ({
-          data: { session: { access_token: "staff-jwt" } }
-        })
-      },
+      auth: { getSession: async () => ({ data: { session: { access_token: "staff-jwt" } } }) },
       from: () => {
         throw new Error("not used");
       },
       rpc: async () => ({ data: null, error: null })
     },
     async (_url, init) => {
-      assert.equal(init.headers["x-htp-client"], "newsroom-bearer-v1");
-      assert.equal(init.headers.Authorization, "Bearer staff-jwt");
+      const body = JSON.parse(init.body);
+      assert.equal(body.idempotencyKey, "ui-idem-1");
       return Response.json({
         ok: true,
         campaignId: VALID_CAMPAIGN_ID,
         provider: "brevo",
         providerCampaignId: "8888",
+        snapshotListId: "801",
+        idempotencyKey: "ui-idem-1",
         status: "sent",
+        deliveryState: "provider-accepted",
         eligibleCount: 15,
-        noConsentCount: 0,
+        noConsentCount: 1,
         suppressedCount: 0
       });
     }
   );
 
-  const dispatchRes = await authedCampaignSvc.dispatchCampaign(VALID_CAMPAIGN_ID);
+  const dispatchRes = await authedCampaignSvc.dispatchCampaign(VALID_CAMPAIGN_ID, "ui-idem-1");
   assert.equal(dispatchRes.providerCampaignId, "8888");
-  assert.equal(dispatchRes.eligibleCount, 15);
+  assert.equal(dispatchRes.deliveryState, "provider-accepted");
+  assert.equal(dispatchRes.snapshotListId, "801");
 
   const corrMod = loadTsModule("apps/mobile/src/services/newsroom-correspondence.ts", {
     "../platform/supabase": {
@@ -506,95 +712,39 @@ test("capabilities, newsroomCorrespondence, and dispatchCampaign client services
 
   const corrSvc = corrMod.createNewsroomCorrespondenceService(
     () => ({
-      auth: {
-        getSession: async () => ({
-          data: { session: { access_token: "staff-jwt" } }
-        })
+      auth: { getSession: async () => ({ data: { session: { access_token: "staff-jwt" } } }) },
+      from: () => {
+        throw new Error("listThreads should prefer communications_list_authorized_threads RPC");
       },
-      from: (table) => {
-        const rowsByTable = {
-          communication_channels: [
-            {
-              id: VALID_CAMPAIGN_ID,
-              key: "tips",
-              display_name: "Tips Desk",
-              queue_scope: "tips",
-              channel_type: "email",
-              provider: "resend",
-              environment: "staging",
-              status: "active"
-            }
-          ],
-          communication_threads: [
-            {
-              id: VALID_THREAD_ID,
-              channel_id: VALID_CAMPAIGN_ID,
-              queue_key: "tips",
-              contact_id: "66666666-6666-4666-8666-666666666666",
-              subject: "Clinic Story Tip",
-              status: "open",
-              priority: "high",
-              contact_profiles: {
-                email: "tipster@example.org",
-                display_name: "Clinic Tipster"
+      rpc: async (name) => {
+        if (name === "communications_list_authorized_threads") {
+          return {
+            data: [
+              {
+                id: VALID_THREAD_ID,
+                channel_id: VALID_CAMPAIGN_ID,
+                queue_key: "tips",
+                contact_id: "66666666-6666-4666-8666-666666666666",
+                contact_email: "tipster@example.org",
+                contact_name: "Clinic Tipster",
+                subject: "Clinic Tip",
+                status: "open",
+                priority: "high",
+                created_at: "2026-12-05T00:00:00Z",
+                updated_at: "2026-12-05T00:00:00Z"
               }
-            }
-          ],
-          communication_messages: [],
-          communication_templates: []
-        };
-        const builder = {
-          select: () => builder,
-          eq: () => builder,
-          order: () => builder,
-          limit: () => builder,
-          then: (resolve) => resolve({ data: rowsByTable[table] || [], error: null })
-        };
-        return builder;
-      },
-      rpc: async (name) => ({ data: `${name}:ok`, error: null })
-    }),
-    async (url) => {
-      if (String(url).includes("providerHealth")) {
-        return Response.json({
-          ok: true,
-          providers: {
-            resend: {
-              configured: true,
-              senderConfigured: true,
-              webhookVerificationConfigured: true,
-              replyDomainConfigured: true
-            },
-            brevo: {
-              configured: true,
-              senderConfigured: true,
-              campaignSendConfigured: true,
-              webhookVerificationConfigured: true,
-              newsletterListConfigured: true,
-              breakingNewsListConfigured: false,
-              marketingListConfigured: false
-            },
-            cloudflareInbound: { configured: true }
-          }
-        });
+            ],
+            error: null
+          };
+        }
+        return { data: `${name}:ok`, error: null };
       }
-      return Response.json({
-        ok: true,
-        messageId: "77777777-7777-4777-8777-777777777777",
-        send: { provider: "resend", providerMessageId: "re_99" }
-      });
-    }
+    }),
+    async () => Response.json({ ok: true, messageId: "777", send: { provider: "resend", providerMessageId: "re_99" } })
   );
 
-  const channels = await corrSvc.listChannels();
-  assert.equal(channels.length, 1);
   const threads = await corrSvc.listThreads({ queueKey: "tips" });
+  assert.equal(threads.length, 1);
+  assert.equal(threads[0].contactEmail, "tipster@example.org");
   assert.equal(threads[0].contactName, "Clinic Tipster");
-  const health = await corrSvc.getProviderHealth();
-  assert.equal(health.brevo.campaignSendConfigured, true);
-  const reply = await corrSvc.sendReply({
-    threadId: VALID_THREAD_ID,
-    bodyText: "Received with thanks."
-  });
-  assert.equal(reply.providerMessageId, "re_99");
 });

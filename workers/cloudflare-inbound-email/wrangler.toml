@@ -3,8 +3,14 @@ main = "src/index.js"
 compatibility_date = "2026-01-01"
 
 [vars]
-# Point to the active staging or production Vercel deployment endpoint when Owner activates Cloudflare Email Routing.
+# Point to the active staging or production Vercel deployment endpoint when Owner activates inbound routing.
 HEALTHTIMES_INBOUND_URL = "https://healthtimes-staging.vercel.app/api/communications?action=inbound"
+MAX_RAW_EMAIL_BYTES = "2097152"
 
-# Required secret (set via `wrangler secret put COM01_INBOUND_WEBHOOK_SECRET`, never commit plaintext):
-# COM01_INBOUND_WEBHOOK_SECRET must match the Vercel COM01_INBOUND_WEBHOOK_SECRET environment variable.
+# Architecture & MX Preservation Policy (P1-COM-166-04):
+# - Do NOT overwrite apex `healthtimes.co.zw` MX (`_dc-mx.20e7057b53d9.healthtimes.co.zw.`).
+# - Enable Cloudflare Email Routing ONLY on the isolated subdomain (`reply.healthtimes.co.zw`)
+#   or via controlled existing-mail-host selective forwarding rules once Owner issues a DNS warrant.
+# - Required secret (set via `wrangler secret put COM01_INBOUND_WEBHOOK_SECRET`, never commit plaintext):
+#   COM01_INBOUND_WEBHOOK_SECRET must match the Vercel COM01_INBOUND_WEBHOOK_SECRET environment variable.
+# - Optional dead-letter metadata KV binding (`DEAD_LETTER_KV`) may be attached in Owner-managed Cloudflare.

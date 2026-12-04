@@ -435,7 +435,10 @@ export interface NewsroomCampaignService {
   createCampaign(input: NewsroomCampaignCreateInput): Promise<string>;
   approveCampaign(campaignId: string): Promise<void>;
   prepareSend(campaignId: string): Promise<NewsroomCampaignPrepareSendResult>;
-  dispatchCampaign?(campaignId: string): Promise<NewsroomCampaignDispatchResult>;
+  dispatchCampaign?(
+    campaignId: string,
+    idempotencyKey?: string
+  ): Promise<NewsroomCampaignDispatchResult>;
 }
 
 export interface NewsroomCorrespondenceService {

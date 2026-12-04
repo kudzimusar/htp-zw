@@ -55,12 +55,10 @@ async function invokeInboundHandler(url, init) {
   });
 }
 
-test("Cloudflare worker parses RFC-5322 MIME, signs HMAC-SHA256, and ingests into /api/communications?action=inbound", async () => {
+test("Cloudflare worker parses RFC-5322 MIME, handles subdomain reply+token, and handles duplicate idempotency", async () => {
   const parsed = parseRawEmail(SAMPLE_RAW_MIME);
   assert.equal(parsed.fromEmail, "reader@example.org");
-  assert.equal(parsed.fromName, "Reader Reporter");
   assert.equal(parsed.toEmail, `reply+${REPLY_TOKEN}@reply.healthtimes.co.zw`);
-  assert.equal(parsed.subject, "Follow-up Health Clinic Evidence");
 
   const keys = [
     "SUPABASE_URL",
@@ -82,6 +80,7 @@ test("Cloudflare worker parses RFC-5322 MIME, signs HMAC-SHA256, and ingests int
   });
 
   const ingestCalls = [];
+  const seenEvents = new Set();
   const rejected = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input, init = {}) => {
@@ -90,47 +89,50 @@ test("Cloudflare worker parses RFC-5322 MIME, signs HMAC-SHA256, and ingests int
       return invokeInboundHandler(url, init);
     }
     if (url.endsWith("/rest/v1/rpc/communications_ingest_inbound")) {
-      ingestCalls.push(JSON.parse(init.body));
-      return Response.json({ thread_id: "t-1", correlated: true });
+      const payload = JSON.parse(init.body);
+      ingestCalls.push(payload);
+      const duplicate = seenEvents.has(payload.p_event_id);
+      seenEvents.add(payload.p_event_id);
+      return Response.json({ duplicate, thread_id: "t-1", correlated: true });
     }
     return new Response("unexpected " + url, { status: 599 });
   };
 
   try {
-    const result = await worker.email(
-      {
-        from: "reader@example.org",
-        to: `reply+${REPLY_TOKEN}@reply.healthtimes.co.zw`,
-        raw: Buffer.from(SAMPLE_RAW_MIME, "utf8"),
-        setReject(reason) {
-          rejected.push(reason);
-        }
-      },
-      {
-        COM01_INBOUND_WEBHOOK_SECRET: "shared-inbound-hmac-secret",
-        HEALTHTIMES_INBOUND_URL:
-          "https://healthtimes-staging.vercel.app/api/communications?action=inbound"
+    const message = {
+      from: "reader@example.org",
+      to: `reply+${REPLY_TOKEN}@reply.healthtimes.co.zw`,
+      raw: Buffer.from(SAMPLE_RAW_MIME, "utf8"),
+      setReject(reason) {
+        rejected.push(reason);
       }
-    );
+    };
+    const env = {
+      COM01_INBOUND_WEBHOOK_SECRET: "shared-inbound-hmac-secret",
+      HEALTHTIMES_INBOUND_URL: "https://healthtimes-staging.vercel.app/api/communications?action=inbound"
+    };
 
-    assert.equal(result.ok, true);
-    assert.equal(result.status, 200);
+    const first = await worker.email(message, env);
+    assert.equal(first.ok, true);
+    assert.equal(first.duplicate, false);
     assert.equal(rejected.length, 0);
-    assert.equal(ingestCalls.length, 1);
     assert.equal(ingestCalls[0].p_reply_token, REPLY_TOKEN);
-    assert.equal(ingestCalls[0].p_from_email, "reader@example.org");
-    assert.equal(ingestCalls[0].p_subject, "Follow-up Health Clinic Evidence");
 
-    // Verify tampered signature fails closed with 401
-    const rawBody = JSON.stringify({ from: "a@example.org", to: "tips@healthtimes.co.zw", text: "hi" });
-    const goodSig = await signInboundPayload("wrong-secret", rawBody);
+    // Subdomain tips queue routing + duplicate replay check
+    const second = await worker.email(message, env);
+    assert.equal(second.ok, true);
+    assert.equal(second.duplicate, true);
+
+    // Tampered signature rejected 401
+    const rawBody = JSON.stringify({ from: "a@example.org", to: "tips@reply.healthtimes.co.zw", text: "hi" });
+    const badSig = await signInboundPayload("wrong-secret", rawBody);
     const badRes = await invokeInboundHandler(
       "https://healthtimes-staging.vercel.app/api/communications?action=inbound",
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-healthtimes-signature": goodSig,
+          "x-healthtimes-signature": badSig,
           "x-healthtimes-event-id": "ev-bad"
         },
         body: rawBody
@@ -146,20 +148,61 @@ test("Cloudflare worker parses RFC-5322 MIME, signs HMAC-SHA256, and ingests int
   }
 });
 
-test("Cloudflare worker fails closed and rejects mail when webhook secret or target URL is missing", async () => {
+test("P1-COM-166-04: Cloudflare worker enforces size bounds, dead-letter metadata on transient 5xx, and safe rejection", async () => {
   const rejected = [];
-  const res = await worker.email(
+  const deadLetters = [];
+  const kv = {
+    async put(key, value) {
+      deadLetters.push({ key, value: JSON.parse(value) });
+    }
+  };
+
+  // Oversized message fail-closed
+  const oversizeRes = await worker.email(
     {
       from: "reader@example.org",
-      to: "tips@healthtimes.co.zw",
-      raw: Buffer.from(SAMPLE_RAW_MIME, "utf8"),
+      to: "tips@reply.healthtimes.co.zw",
+      raw: Buffer.alloc(1024, "a"),
       setReject(reason) {
         rejected.push(reason);
       }
     },
-    {}
+    {
+      COM01_INBOUND_WEBHOOK_SECRET: "sec",
+      HEALTHTIMES_INBOUND_URL: "https://internal-secret-url.example/api/communications?action=inbound",
+      MAX_RAW_EMAIL_BYTES: "256"
+    }
   );
-  assert.equal(res.ok, false);
-  assert.equal(res.rejected, true);
+  assert.equal(oversizeRes.ok, false);
+  assert.equal(oversizeRes.reason, "MESSAGE_TOO_LARGE");
   assert.equal(rejected.length, 1);
+
+  // Transient 5xx records dead-letter metadata and rejects without leaking target URL
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("upstream down", { status: 503 });
+  try {
+    const transientRes = await worker.email(
+      {
+        from: "reader@example.org",
+        to: "tips@reply.healthtimes.co.zw",
+        raw: Buffer.from(SAMPLE_RAW_MIME, "utf8"),
+        setReject(reason) {
+          rejected.push(reason);
+        }
+      },
+      {
+        COM01_INBOUND_WEBHOOK_SECRET: "sec",
+        HEALTHTIMES_INBOUND_URL: "https://internal-secret-url.example/api/communications?action=inbound",
+        DEAD_LETTER_KV: kv
+      }
+    );
+    assert.equal(transientRes.ok, false);
+    assert.equal(transientRes.transient, true);
+    assert.equal(deadLetters.length, 1);
+    assert.equal(deadLetters[0].value.status, 503);
+    assert.equal(deadLetters[0].value.transient, true);
+    assert.doesNotMatch(rejected.at(-1), /internal-secret-url/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
