@@ -64,6 +64,51 @@ commit;`
 
 test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snapshot integrity, and correspondence RLS on real PostgreSQL", async (t) => {
   db.createCanonical();
+
+  const readLegacyMetadata = () =>
+    JSON.parse(
+      db
+        .sql(
+          `select jsonb_build_object(
+            'def', pg_get_functiondef(p.oid),
+            'args', pg_get_function_identity_arguments(p.oid),
+            'acl', coalesce(p.proacl::text, ''),
+            'service_exec', has_function_privilege('service_role', p.oid, 'EXECUTE'),
+            'auth_exec', has_function_privilege('authenticated', p.oid, 'EXECUTE'),
+            'anon_exec', has_function_privilege('anon', p.oid, 'EXECUTE')
+          )::text
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'public'
+            and p.proname = 'communications_record_campaign_result';`
+        )
+        .split("\n")
+        .filter((l) => l.startsWith("{"))
+        .at(-1)
+    );
+
+  const preLegacyMeta = readLegacyMetadata();
+  assert.equal(preLegacyMeta.args, "p_campaign_id uuid, p_provider_campaign_id text, p_status text, p_error text");
+  assert.equal(preLegacyMeta.service_exec, true);
+  assert.equal(preLegacyMeta.auth_exec, false);
+  assert.equal(preLegacyMeta.anon_exec, false);
+
+  // Before-patch reproduction: verify pre-candidate legacy communications_record_campaign_result allowed forging 'sent' on an unapproved draft (rolled back cleanly)
+  const beforePatchForged = db.sql(`
+    begin;
+    insert into auth.users (id, email, email_confirmed_at) values ('99000000-0000-4000-8000-000000000001', 'pre@example.test', now());
+    insert into public.staff_profiles (id, auth_user_id, email, display_name, status, role_id)
+      values ('99000000-0000-4000-8000-000000000002', '99000000-0000-4000-8000-000000000001', 'pre@example.test', 'Pre', 'active', (select id from public.newsroom_roles where name = 'Newsletter Editor'));
+    insert into public.audience_campaigns (id, name, purpose, channel, provider, status, subject, text_content, created_by)
+      values ('99000000-0000-4000-8000-000000000003', 'Pre Draft', 'NEWSLETTER', 'email', 'brevo', 'draft', 'Sub', 'Body', '99000000-0000-4000-8000-000000000002');
+    set local role service_role;
+    select public.communications_record_campaign_result('99000000-0000-4000-8000-000000000003', 'forged-pre', 'sent', null);
+    reset role;
+    select status || '|' || coalesce(provider_campaign_id, '') from public.audience_campaigns where id = '99000000-0000-4000-8000-000000000003';
+    rollback;
+  `);
+  assert.match(beforePatchForged, /sent\|forged-pre/);
+
   db.applyFile(CANDIDATE_MIGRATION);
 
   db.sql(`
@@ -230,17 +275,22 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
     );
     assert.match(driftErr, /ELIGIBILITY_DRIFT_DETECTED/);
 
-    // Record sent stage with active fencing_token = 2 + verify replay and monotonic protection against downgrade
+    // Clear temporary suppression, commit send intent (required before 'sent'), then record sent + verify monotonic preservation
+    db.sql(`delete from public.communication_suppressions where email = 'consented@example.org';`);
+    asService(
+      `select public.communications_commit_campaign_send_intent('${IDS.campaignId}', '9091', '${claimPayload.snapshot_hash}', '800', ${recoveryClaim.fencing_token})::text;`
+    );
+
     const sentRes = JSON.parse(
       asService(
-        `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9091', 'sent', 'provider_accepted', ${recoveryClaim.fencing_token}, '801', null)::text;`
+        `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9091', 'sent', 'provider_accepted', ${recoveryClaim.fencing_token}, '800', null)::text;`
       )
     );
     assert.equal(sentRes.status, "sent");
 
     const downgradeBlocked = JSON.parse(
       asService(
-        `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9999', 'failed', 'failed', ${recoveryClaim.fencing_token}, '802', 'late')::text;`
+        `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9091', 'failed', 'failed', ${recoveryClaim.fencing_token}, '800', 'late')::text;`
       )
     );
     assert.equal(downgradeBlocked.monotonic_preserved, true);
@@ -595,7 +645,201 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
     assert.match(readerDenied, /Communications capability required/);
   });
 
-  await t.test("R4-I: candidate ROLLBACK SCRIPT cleanly drops all 5 candidate functions and candidate re-apply restores them", () => {
+  await t.test("G2-01A..G2-01D: retired legacy communications_record_campaign_result fails closed and ACLs revoke service_role", () => {
+    const legacyPostApply = readLegacyMetadata();
+    assert.equal(legacyPostApply.args, preLegacyMeta.args);
+    assert.equal(legacyPostApply.service_exec, false);
+    assert.equal(legacyPostApply.auth_exec, false);
+    assert.equal(legacyPostApply.anon_exec, false);
+    assert.match(legacyPostApply.def, /LEGACY_CAMPAIGN_RESULT_RPC_DISABLED/);
+
+    const unapprovedDraftId = "40000000-0000-4000-8000-000000000201";
+    const sentIntentId = "40000000-0000-4000-8000-000000000202";
+    const activeClaimId = "40000000-0000-4000-8000-000000000203";
+    db.sql(`
+      delete from public.communication_suppressions where email = 'consented@example.org';
+      insert into public.audience_campaigns (id, name, purpose, channel, segment_id, provider, status, subject, text_content, created_by, approved_by, approved_at) values
+        ('${unapprovedDraftId}', 'Legacy Test Draft', 'NEWSLETTER', 'email', '${IDS.segmentId}', 'brevo', 'draft', 'Sub', 'Body', '${IDS.newsletterEditorStaff}', null, null),
+        ('${sentIntentId}', 'Legacy Test Intent', 'NEWSLETTER', 'email', '${IDS.segmentId}', 'brevo', 'approved', 'Sub', 'Body', '${IDS.newsletterEditorStaff}', '${IDS.newsletterEditorStaff}', now()),
+        ('${activeClaimId}', 'Legacy Test Active', 'NEWSLETTER', 'email', '${IDS.segmentId}', 'brevo', 'approved', 'Sub', 'Body', '${IDS.newsletterEditorStaff}', '${IDS.newsletterEditorStaff}', now());
+    `);
+
+    const cIntent = JSON.parse(
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${sentIntentId}', 'idem-g201c')::text;`
+      )
+    );
+    asService(
+      `select public.communications_record_campaign_dispatch_stage('${sentIntentId}', '9601', 'sending', 'provider_created', ${cIntent.fencing_token}, '861', null)::text;`
+    );
+    asService(
+      `select public.communications_commit_campaign_send_intent('${sentIntentId}', '9601', '${cIntent.snapshot_hash}', '861', ${cIntent.fencing_token})::text;`
+    );
+
+    const cActive = JSON.parse(
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${activeClaimId}', 'idem-g201d')::text;`
+      )
+    );
+    assert.equal(cActive.outcome, "claimed");
+
+    // G2-01A: service_role cannot call legacy RPC on sent campaign; direct postgres invocation also raises LEGACY_CAMPAIGN_RESULT_RPC_DISABLED
+    const g201aSrv = db.failure(() =>
+      asService(`select public.communications_record_campaign_result('${IDS.campaignId}', '', 'failed', 'downgrade');`)
+    );
+    assert.match(g201aSrv, /permission denied/);
+    const g201aDef = db.failure(() =>
+      db.sql(`select public.communications_record_campaign_result('${IDS.campaignId}', '', 'failed', 'downgrade');`)
+    );
+    assert.match(g201aDef, /LEGACY_CAMPAIGN_RESULT_RPC_DISABLED/);
+    const sentStatusAfter = db.sql(`select status from public.audience_campaigns where id = '${IDS.campaignId}';`).trim().split("\n").at(-1);
+    assert.equal(sentStatusAfter, "sent");
+
+    // G2-01B: Cannot forge sent on unapproved draft
+    const g201b = db.failure(() =>
+      asService(`select public.communications_record_campaign_result('${unapprovedDraftId}', 'forged-999', 'sent', null);`)
+    );
+    assert.match(g201b, /permission denied/);
+    const draftStateAfter = db.sql(`select status || '|' || (sent_at is not null)::text from public.audience_campaigns where id = '${unapprovedDraftId}';`).trim().split("\n").at(-1);
+    assert.equal(draftStateAfter, "draft|false");
+
+    // G2-01C: Cannot overwrite provider_campaign_id after send_intent_recorded = true
+    const g201c = db.failure(() =>
+      db.sql(`select public.communications_record_campaign_result('${sentIntentId}', 'evil-override', 'failed', 'spoof');`)
+    );
+    assert.match(g201c, /LEGACY_CAMPAIGN_RESULT_RPC_DISABLED/);
+    const intentProviderAfter = db.sql(`select provider_campaign_id || '|' || status from public.audience_campaigns where id = '${sentIntentId}';`).trim().split("\n").at(-1);
+    assert.equal(intentProviderAfter, "9601|sending");
+
+    // G2-01D: Cannot alter active pre-intent claim status or unlock a second concurrent claim
+    const g201d = db.failure(() =>
+      asService(`select public.communications_record_campaign_result('${activeClaimId}', null, 'failed', 'sabotage');`)
+    );
+    assert.match(g201d, /permission denied/);
+    const blockedConcurrent = db.failure(() =>
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${activeClaimId}', 'idem-g201d-2')::text;`
+      )
+    );
+    assert.match(blockedConcurrent, /CAMPAIGN_DISPATCH_IN_PROGRESS/);
+  });
+
+  await t.test("G2-02A..G2-02D: candidate stage RPC protects provider identity and false sent while preserving read-only reconcile", () => {
+    const noIntentId = "40000000-0000-4000-8000-000000000210";
+    const unapprovedRecId = "40000000-0000-4000-8000-000000000211";
+    const sentIntentId = "40000000-0000-4000-8000-000000000202";
+    db.sql(`
+      insert into public.audience_campaigns (id, name, purpose, channel, segment_id, provider, status, subject, text_content, created_by, approved_by, approved_at, provider_campaign_id) values
+        ('${noIntentId}', 'No Intent Guard', 'NEWSLETTER', 'email', '${IDS.segmentId}', 'brevo', 'approved', 'Sub', 'Body', '${IDS.newsletterEditorStaff}', '${IDS.newsletterEditorStaff}', now(), null),
+        ('${unapprovedRecId}', 'Unapproved Rec', 'NEWSLETTER', 'email', '${IDS.segmentId}', 'brevo', 'failed', 'Sub', 'Body', '${IDS.newsletterEditorStaff}', null, null, '9602');
+    `);
+
+    // G2-02A: Altered provider_campaign_id rejected after send_intent_recorded on BOTH uncertain/sending AND sent campaigns
+    const c202Fence = db.sql(`select (metadata->>'dispatch_fencing_token')::text from public.audience_campaigns where id = '${sentIntentId}';`).trim().split("\n").at(-1);
+    const alteredUncertain = db.failure(() =>
+      asService(
+        `select public.communications_record_campaign_dispatch_stage('${sentIntentId}', '9999', 'failed', 'manual_reconciliation_required', ${c202Fence}, '861', 'bad')::text;`
+      )
+    );
+    assert.match(alteredUncertain, /PROVIDER_CAMPAIGN_IDENTITY_IMMUTABLE_AFTER_SEND_INTENT/);
+
+    const sentFence = db.sql(`select (metadata->>'dispatch_fencing_token')::text from public.audience_campaigns where id = '${IDS.campaignId}';`).trim().split("\n").at(-1);
+    const alteredSent = db.failure(() =>
+      asService(
+        `select public.communications_record_campaign_dispatch_stage('${IDS.campaignId}', '9999', 'sent', 'provider_accepted', ${sentFence}, '800', null)::text;`
+      )
+    );
+    assert.match(alteredSent, /PROVIDER_CAMPAIGN_IDENTITY_IMMUTABLE_AFTER_SEND_INTENT/);
+
+    // G2-02B: Cannot record 'sent' without send_intent_recorded = true, provider_campaign_id, or human approval
+    const cNoIntent = JSON.parse(
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${noIntentId}', 'idem-g202b')::text;`
+      )
+    );
+    const missingProviderForSent = db.failure(() =>
+      asService(
+        `select public.communications_record_campaign_dispatch_stage('${noIntentId}', null, 'sent', 'provider_accepted', ${cNoIntent.fencing_token}, null, null)::text;`
+      )
+    );
+    assert.match(missingProviderForSent, /PROVIDER_CAMPAIGN_ID_REQUIRED_BEFORE_SENT/);
+
+    asService(
+      `select public.communications_record_campaign_dispatch_stage('${noIntentId}', '9603', 'sending', 'provider_created', ${cNoIntent.fencing_token}, '863', null)::text;`
+    );
+    const missingIntentForSent = db.failure(() =>
+      asService(
+        `select public.communications_record_campaign_dispatch_stage('${noIntentId}', '9603', 'sent', 'provider_accepted', ${cNoIntent.fencing_token}, '863', null)::text;`
+      )
+    );
+    assert.match(missingIntentForSent, /SEND_INTENT_REQUIRED_BEFORE_SENT/);
+
+    // Unapproved direct stage write to 'sent' fails approval check
+    db.sql(`
+      update public.audience_campaigns
+      set status = 'sending',
+          metadata = jsonb_build_object('dispatch_fencing_token', 1, 'dispatch_lease_active', true, 'dispatch_lease_expires_at', (now() + interval '120 seconds')::text, 'send_intent_recorded', true)
+      where id = '${unapprovedRecId}';
+    `);
+    const unapprovedSentErr = db.failure(() =>
+      asService(
+        `select public.communications_record_campaign_dispatch_stage('${unapprovedRecId}', '9602', 'sent', 'provider_accepted', 1, '862', null)::text;`
+      )
+    );
+    assert.match(unapprovedSentErr, /Human campaign approval required/);
+
+    // G2-02C: Unapproved campaign cannot reclaim dispatch via reconcile_readonly OR reconcile_existing
+    db.sql(`update public.audience_campaigns set status = 'failed' where id = '${unapprovedRecId}';`);
+    const recoveryReadonlyUnapproved = db.failure(() =>
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${unapprovedRecId}', 'idem-g202c-ro')::text;`
+      )
+    );
+    assert.match(recoveryReadonlyUnapproved, /Human campaign approval required/);
+
+    db.sql(`update public.audience_campaigns set metadata = metadata || '{"send_intent_recorded": false}'::jsonb where id = '${unapprovedRecId}';`);
+    const recoveryUnapproved = db.failure(() =>
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${unapprovedRecId}', 'idem-g202c')::text;`
+      )
+    );
+    assert.match(recoveryUnapproved, /Human campaign approval required/);
+
+    // G2-02D: Approved campaign with send_intent_recorded = true transitions to manual hold then reconciles read-only to sent without resending
+    asService(
+      `select public.communications_record_campaign_dispatch_stage('${sentIntentId}', '9601', 'failed', 'manual_reconciliation_required', ${c202Fence}, '861', 'timeout')::text;`
+    );
+    const readonlyClaim = JSON.parse(
+      asStaff(
+        IDS.newsletterEditorUser,
+        "sess-nl-1",
+        `select public.communications_claim_campaign_dispatch('${sentIntentId}', 'idem-g201c')::text;`
+      )
+    );
+    assert.equal(readonlyClaim.outcome, "reconcile_readonly");
+    assert.equal(readonlyClaim.allow_send_now, false);
+    const reconciledSent = JSON.parse(
+      asService(
+        `select public.communications_record_campaign_dispatch_stage('${sentIntentId}', '9601', 'sent', 'provider_accepted', ${readonlyClaim.fencing_token}, '861', null)::text;`
+      )
+    );
+    assert.equal(reconciledSent.status, "sent");
+    assert.equal(reconciledSent.provider_campaign_id, "9601");
+  });
+
+  await t.test("G2-02E & G2-02F: candidate ROLLBACK SCRIPT restores exact legacy function & ACLs and re-apply reinstates all protections", () => {
     const candidateSql = fs.readFileSync(CANDIDATE_MIGRATION, "utf8");
     const rollbackMatch = candidateSql.match(/-- ROLLBACK SCRIPT[^\n]*\n((?:--[^\n]*\n?)+)$/);
     assert.ok(rollbackMatch, "Expected ROLLBACK SCRIPT block at end of candidate migration");
@@ -615,6 +859,15 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
       .at(-1);
     assert.equal(remainingCount, "0");
 
+    // Exact baseline restoration parity check for legacy communications_record_campaign_result
+    const rolledBackMeta = readLegacyMetadata();
+    assert.equal(rolledBackMeta.def, preLegacyMeta.def);
+    assert.equal(rolledBackMeta.args, preLegacyMeta.args);
+    assert.equal(rolledBackMeta.acl, preLegacyMeta.acl);
+    assert.equal(rolledBackMeta.service_exec, true);
+    assert.equal(rolledBackMeta.auth_exec, false);
+    assert.equal(rolledBackMeta.anon_exec, false);
+
     db.applyFile(CANDIDATE_MIGRATION);
     const restoredCount = db
       .sql(
@@ -624,5 +877,11 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
       .split("\n")
       .at(-1);
     assert.equal(restoredCount, "5");
+
+    const reappliedLegacy = readLegacyMetadata();
+    assert.equal(reappliedLegacy.service_exec, false);
+    assert.equal(reappliedLegacy.auth_exec, false);
+    assert.equal(reappliedLegacy.anon_exec, false);
+    assert.match(reappliedLegacy.def, /LEGACY_CAMPAIGN_RESULT_RPC_DISABLED/);
   });
 });

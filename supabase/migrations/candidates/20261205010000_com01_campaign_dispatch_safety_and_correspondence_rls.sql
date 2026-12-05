@@ -194,6 +194,10 @@ begin
   if (v_campaign.status = 'failed' or (v_campaign.status = 'sending' and not v_lease_is_live))
      and v_campaign.provider_campaign_id is not null
      and v_send_intent_recorded then
+    if v_campaign.approved_by is null or v_campaign.approved_at is null then
+      raise exception using errcode = '42501', message = 'Human campaign approval required before marketing send';
+    end if;
+
     if v_existing_key <> '' and v_existing_key <> v_idem_key then
       raise exception using errcode = '55P03', message = 'CAMPAIGN_DISPATCH_RECONCILIATION_KEY_MISMATCH';
     end if;
@@ -260,6 +264,10 @@ begin
 
   if (v_campaign.status = 'failed' or (v_campaign.status = 'sending' and not v_lease_is_live))
      and v_campaign.provider_campaign_id is not null then
+    if v_campaign.approved_by is null or v_campaign.approved_at is null then
+      raise exception using errcode = '42501', message = 'Human campaign approval required before marketing send';
+    end if;
+
     if v_existing_key <> '' and v_existing_key <> v_idem_key then
       raise exception using errcode = '55P03', message = 'CAMPAIGN_DISPATCH_RECONCILIATION_KEY_MISMATCH';
     end if;
@@ -743,6 +751,7 @@ set search_path = public
 as $$
 declare
   v_campaign public.audience_campaigns%rowtype;
+  v_incoming_provider_id text;
   v_next_provider_id text;
   v_current_fence bigint := 0;
   v_lease_active boolean := false;
@@ -781,7 +790,8 @@ begin
   v_current_fence := coalesce(nullif(v_campaign.metadata->>'dispatch_fencing_token', '')::bigint, 0);
   v_lease_active := coalesce((v_campaign.metadata->>'dispatch_lease_active')::boolean, false);
   v_lease_expires_at := coalesce(nullif(v_campaign.metadata->>'dispatch_lease_expires_at', '')::timestamptz, to_timestamp(0));
-  v_send_intent_recorded := coalesce((v_campaign.metadata->>'send_intent_recorded')::boolean, false);
+  v_send_intent_recorded := coalesce((v_campaign.metadata->>'send_intent_recorded')::boolean, false)
+    or coalesce(v_campaign.metadata->>'provider_send_state', '') in ('send_intent_recorded', 'send_outcome_uncertain', 'provider_accepted');
 
   if p_fencing_token is null or p_fencing_token <> v_current_fence then
     raise exception using errcode = '40001', message = 'STALE_DISPATCH_FENCE';
@@ -789,6 +799,15 @@ begin
 
   if p_status = 'sending' and (v_campaign.status <> 'sending' or not v_lease_active or v_lease_expires_at <= now()) then
     raise exception using errcode = '40001', message = 'STALE_DISPATCH_FENCE';
+  end if;
+
+  v_incoming_provider_id := nullif(trim(coalesce(p_provider_campaign_id, '')), '');
+
+  if v_send_intent_recorded
+     and v_campaign.provider_campaign_id is not null
+     and v_incoming_provider_id is not null
+     and v_incoming_provider_id <> v_campaign.provider_campaign_id then
+    raise exception using errcode = '40001', message = 'PROVIDER_CAMPAIGN_IDENTITY_IMMUTABLE_AFTER_SEND_INTENT';
   end if;
 
   if v_campaign.status = 'sent' then
@@ -804,9 +823,26 @@ begin
   end if;
 
   v_next_provider_id := coalesce(
-    nullif(trim(coalesce(p_provider_campaign_id, '')), ''),
+    v_incoming_provider_id,
     v_campaign.provider_campaign_id
   );
+
+  if p_provider_send_state = 'provider_accepted' and p_status <> 'sent' then
+    raise exception using errcode = '22023', message = 'provider_accepted state requires status sent';
+  end if;
+
+  if p_status = 'sent' or p_provider_send_state = 'provider_accepted' then
+    if v_campaign.approved_by is null or v_campaign.approved_at is null then
+      raise exception using errcode = '42501', message = 'Human campaign approval required before recording sent status';
+    end if;
+    if v_next_provider_id is null then
+      raise exception using errcode = '40001', message = 'PROVIDER_CAMPAIGN_ID_REQUIRED_BEFORE_SENT';
+    end if;
+    if not v_send_intent_recorded then
+      raise exception using errcode = '40001', message = 'SEND_INTENT_REQUIRED_BEFORE_SENT';
+    end if;
+  end if;
+
   v_release_lease := p_status in ('sent', 'failed')
     or p_provider_send_state in ('send_outcome_uncertain', 'aborted_consent_drift', 'manual_reconciliation_required', 'send_failed', 'failed');
 
@@ -932,6 +968,27 @@ grant execute on function public.communications_record_campaign_dispatch_stage(u
 revoke execute on function public.communications_list_authorized_threads(text, text, integer) from public, anon, authenticated;
 grant execute on function public.communications_list_authorized_threads(text, text, integer) to authenticated;
 
+-- G2-R4-01: Retire legacy unfenced campaign result setter while preserving exact signature and rollback parity.
+create or replace function public.communications_record_campaign_result(
+  p_campaign_id uuid,
+  p_provider_campaign_id text,
+  p_status text,
+  p_error text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  raise exception using
+    errcode = '42501',
+    message = 'LEGACY_CAMPAIGN_RESULT_RPC_DISABLED: use communications_commit_campaign_send_intent and communications_record_campaign_dispatch_stage';
+end;
+$$;
+
+revoke execute on function public.communications_record_campaign_result(uuid, text, text, text) from public, anon, authenticated, service_role;
+
 commit;
 
 -- ROLLBACK SCRIPT (execute inside transaction if candidate migration needs reversal):
@@ -941,4 +998,37 @@ commit;
 -- drop function if exists public.communications_commit_campaign_send_intent(uuid, text, text, text, bigint);
 -- drop function if exists public.communications_get_campaign_dispatch_recipients(uuid, text, bigint);
 -- drop function if exists public.communications_claim_campaign_dispatch(uuid, text, integer);
+-- create or replace function public.communications_record_campaign_result(
+--   p_campaign_id uuid,
+--   p_provider_campaign_id text,
+--   p_status text,
+--   p_error text default null
+-- )
+-- returns void
+-- language plpgsql
+-- security definer
+-- set search_path=public
+-- as $$
+-- begin
+--   if p_status not in ('sending','sent','failed') then
+--     raise exception using errcode='22023',message='Invalid campaign provider result';
+--   end if;
+--
+--   update public.audience_campaigns
+--   set provider='brevo',
+--       provider_campaign_id=coalesce(nullif(p_provider_campaign_id,''),provider_campaign_id),
+--       status=p_status,
+--       sent_at=case when p_status='sent' then now() else sent_at end,
+--       metadata=coalesce(metadata,'{}'::jsonb)||jsonb_build_object(
+--         'provider_error',p_error,
+--         'provider_result_at',now()
+--       ),
+--       updated_at=now()
+--   where id=p_campaign_id;
+--
+--   if not found then raise exception using errcode='P0002',message='Campaign not found'; end if;
+-- end;
+-- $$;
+-- revoke execute on function public.communications_record_campaign_result(uuid,text,text,text) from public,anon,authenticated;
+-- grant execute on function public.communications_record_campaign_result(uuid,text,text,text) to service_role;
 -- commit;
