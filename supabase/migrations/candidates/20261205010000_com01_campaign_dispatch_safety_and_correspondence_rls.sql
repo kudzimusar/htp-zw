@@ -953,7 +953,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.communications_claim_campaign_dispatch(uuid, text, integer) from public, anon, authenticated;
+revoke execute on function public.communications_claim_campaign_dispatch(uuid, text, integer) from public, anon, authenticated, service_role;
 grant execute on function public.communications_claim_campaign_dispatch(uuid, text, integer) to authenticated;
 
 revoke execute on function public.communications_get_campaign_dispatch_recipients(uuid, text, bigint) from public, anon, authenticated;
@@ -965,7 +965,7 @@ grant execute on function public.communications_commit_campaign_send_intent(uuid
 revoke execute on function public.communications_record_campaign_dispatch_stage(uuid, text, text, text, bigint, text, text) from public, anon, authenticated;
 grant execute on function public.communications_record_campaign_dispatch_stage(uuid, text, text, text, bigint, text, text) to service_role;
 
-revoke execute on function public.communications_list_authorized_threads(text, text, integer) from public, anon, authenticated;
+revoke execute on function public.communications_list_authorized_threads(text, text, integer) from public, anon, authenticated, service_role;
 grant execute on function public.communications_list_authorized_threads(text, text, integer) to authenticated;
 
 -- G2-R4-01: Retire legacy unfenced campaign result setter while preserving exact signature and rollback parity.

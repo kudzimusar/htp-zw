@@ -884,4 +884,110 @@ test("COM-01 R2 Candidate Migration enforces atomic dispatch claim, consent snap
     assert.equal(reappliedLegacy.anon_exec, false);
     assert.match(reappliedLegacy.def, /LEGACY_CAMPAIGN_RESULT_RPC_DISABLED/);
   });
+
+  await t.test("G2-03: staging pg_default_acl regression explicitly revokes inherited service_role EXECUTE on claim/list and verifies effective PUBLIC ACLs via aclexplode", () => {
+    // Reproduce live Supabase staging pg_default_acl for creator postgres in schema public
+    // before creating candidate functions so inherited service_role grants are caught cleanly.
+    db.sql(`
+      alter default privileges for role postgres in schema public
+        grant execute on functions to postgres, anon, authenticated, service_role;
+      drop function if exists public.communications_list_authorized_threads(text, text, integer);
+      drop function if exists public.communications_record_campaign_dispatch_stage(uuid, text, text, text, bigint, text, text);
+      drop function if exists public.communications_commit_campaign_send_intent(uuid, text, text, text, bigint);
+      drop function if exists public.communications_get_campaign_dispatch_recipients(uuid, text, bigint);
+      drop function if exists public.communications_claim_campaign_dispatch(uuid, text, integer);
+    `);
+
+    try {
+      db.applyFile(CANDIDATE_MIGRATION);
+
+      const aclRows = JSON.parse(
+        db
+          .sql(`
+            select coalesce(jsonb_agg(row_to_json(t) order by t.proname), '[]'::jsonb)::text
+            from (
+              select
+                p.proname,
+                p.prosecdef,
+                p.proconfig,
+                coalesce(p.proacl::text, '<null>') as proacl_raw,
+                exists (
+                  select 1
+                  from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                  where a.grantee = 0
+                    and a.privilege_type = 'EXECUTE'
+                ) as public_exec,
+                has_function_privilege('anon', p.oid, 'EXECUTE') as anon_exec,
+                has_function_privilege('authenticated', p.oid, 'EXECUTE') as auth_exec,
+                has_function_privilege('service_role', p.oid, 'EXECUTE') as service_exec
+              from pg_proc p
+              join pg_namespace n on n.oid = p.pronamespace
+              where n.nspname = 'public'
+                and p.proname in (
+                  'communications_claim_campaign_dispatch',
+                  'communications_get_campaign_dispatch_recipients',
+                  'communications_commit_campaign_send_intent',
+                  'communications_record_campaign_dispatch_stage',
+                  'communications_list_authorized_threads',
+                  'communications_record_campaign_result'
+                )
+            ) t;
+          `)
+          .split("\n")
+          .filter((l) => l.startsWith("["))
+          .at(-1)
+      );
+
+      const byName = Object.fromEntries(aclRows.map((row) => [row.proname, row]));
+      assert.equal(Object.keys(byName).length, 6);
+
+      const expected = {
+        communications_claim_campaign_dispatch: { pub: false, anon: false, auth: true, service: false },
+        communications_list_authorized_threads: { pub: false, anon: false, auth: true, service: false },
+        communications_get_campaign_dispatch_recipients: { pub: false, anon: false, auth: false, service: true },
+        communications_commit_campaign_send_intent: { pub: false, anon: false, auth: false, service: true },
+        communications_record_campaign_dispatch_stage: { pub: false, anon: false, auth: false, service: true },
+        communications_record_campaign_result: { pub: false, anon: false, auth: false, service: false }
+      };
+
+      for (const [fn, exp] of Object.entries(expected)) {
+        const row = byName[fn];
+        assert.ok(row, `Missing function ${fn}`);
+        assert.equal(row.prosecdef, true, `${fn} must be SECURITY DEFINER`);
+        assert.ok(
+          Array.isArray(row.proconfig) && row.proconfig.some((entry) => String(entry).startsWith("search_path=")),
+          `${fn} must fix search_path`
+        );
+        assert.equal(row.public_exec, exp.pub, `${fn} public_exec mismatch (${row.proacl_raw})`);
+        assert.equal(row.anon_exec, exp.anon, `${fn} anon_exec mismatch (${row.proacl_raw})`);
+        assert.equal(row.auth_exec, exp.auth, `${fn} auth_exec mismatch (${row.proacl_raw})`);
+        assert.equal(row.service_exec, exp.service, `${fn} service_exec mismatch (${row.proacl_raw})`);
+      }
+
+      const srvClaimErr = db.failure(() =>
+        asService(`select public.communications_claim_campaign_dispatch('${IDS.campaignId}', 'idem-g203')::text;`)
+      );
+      assert.match(srvClaimErr, /permission denied/i);
+
+      const srvListErr = db.failure(() =>
+        asService(`select * from public.communications_list_authorized_threads(null, null, 10);`)
+      );
+      assert.match(srvListErr, /permission denied/i);
+
+      const srvLegacyErr = db.failure(() =>
+        asService(`select public.communications_record_campaign_result('${IDS.campaignId}', '9601', 'sent', null);`)
+      );
+      assert.match(srvLegacyErr, /permission denied/i);
+
+      const suLegacyErr = db.failure(() =>
+        db.sql(`select public.communications_record_campaign_result('${IDS.campaignId}', '9601', 'sent', null);`)
+      );
+      assert.match(suLegacyErr, /LEGACY_CAMPAIGN_RESULT_RPC_DISABLED/);
+    } finally {
+      db.sql(`
+        alter default privileges for role postgres in schema public
+          revoke execute on functions from anon, authenticated, service_role;
+      `);
+    }
+  });
 });
