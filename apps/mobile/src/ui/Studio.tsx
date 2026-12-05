@@ -76,6 +76,7 @@ export const LEGACY_STUDIO_MODULES = [
   ["Newsletter Desk","/studio/newsletters"],
   ["Push Alerts","/studio/push-alerts"],
   ["WhatsApp Desk","/studio/whatsapp"],
+  ["Correspondence Desk","/studio/correspondence"],
   ["Audience","/studio/audience"],
   ["Search & Growth","/studio/search-growth"],
   ["Analytics & Intelligence","/studio/analytics"],
@@ -133,6 +134,7 @@ export const STUDIO_DOMAINS: readonly StudioDomainDef[] = [
       { label: "Newsletter Desk", path: "/studio/newsletters", requiredCapability: "marketing.create" },
       { label: "Push Alerts", path: "/studio/push-alerts", requiredCapability: "distribution.manage" },
       { label: "WhatsApp Desk", path: "/studio/whatsapp", requiredCapability: "distribution.manage" },
+      { label: "External Correspondence", path: "/studio/correspondence", requiredCapability: "communications.view" },
       { label: "Audience Intelligence", path: "/studio/audience", requiredCapability: "analytics.view" },
       { label: "Search & Growth", path: "/studio/search-growth", requiredCapability: "analytics.view" }
     ]

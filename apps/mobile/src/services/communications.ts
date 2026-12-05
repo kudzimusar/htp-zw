@@ -451,6 +451,19 @@ export const stagingNewsroomCommunicationService:NewsroomCommunicationService={
       publishedAt:String(row.published_at ?? ""),
       expiresAt:row.expires_at ? String(row.expires_at) : null
     }));
+  },
+  async publishAnnouncement(input){
+    await ensureNewsroomSession();
+    const id=await rpc<string>("newsroom_publish_announcement",{
+      p_title:input.title,
+      p_body:input.body,
+      p_audience_scope:input.audienceScope,
+      p_desk_id:input.deskId ?? null,
+      p_priority:input.priority ?? "normal",
+      p_requires_ack:Boolean(input.requiresAck),
+      p_expires_at:input.expiresAt ?? null
+    });
+    return String(id);
   }
 };
 

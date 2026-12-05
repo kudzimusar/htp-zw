@@ -6,6 +6,7 @@ import {
   validateCampaignCreateInput,
   type NewsroomCampaign,
   type NewsroomCampaignCreateInput,
+  type NewsroomCampaignDispatchResult,
   type NewsroomCampaignPrepareSendResult,
   type NewsroomCampaignPurpose,
   type NewsroomCampaignStatus,
@@ -308,10 +309,14 @@ export interface CampaignSupabaseClientLike {
     name: string,
     args?: Record<string, unknown>
   ) => Promise<{ data: any; error: any }>;
+  auth?: {
+    getSession?: () => Promise<{ data?: { session?: { access_token?: string | null } | null }; error?: any }>;
+  };
 }
 
 export function createNewsroomCampaignService(
-  clientOverride?: CampaignSupabaseClientLike
+  clientOverride?: CampaignSupabaseClientLike,
+  fetchOverride?: typeof fetch
 ): NewsroomCampaignService {
   function getClient(): CampaignSupabaseClientLike {
     if (clientOverride) return clientOverride;
@@ -545,6 +550,103 @@ export function createNewsroomCampaignService(
       }
 
       return mapped;
+    },
+
+    async dispatchCampaign(
+      campaignId: string,
+      idempotencyKey?: string
+    ): Promise<NewsroomCampaignDispatchResult> {
+      if (!isValidCampaignUuid(campaignId)) {
+        throw new NewsroomCampaignError(
+          "Valid canonical campaign UUID is required for Brevo dispatch.",
+          "VALIDATION_ERROR"
+        );
+      }
+
+      const client = getClient();
+      const sessionResult = await client.auth?.getSession?.();
+      const accessToken = sessionResult?.data?.session?.access_token;
+      if (!accessToken || typeof accessToken !== "string") {
+        throw new NewsroomCampaignError(
+          "Authenticated server-authorized staff session is required before dispatching via Brevo.",
+          "FAIL_CLOSED"
+        );
+      }
+
+      const fetchFn = fetchOverride ?? fetch;
+      const response = await fetchFn("/api/communications?action=sendCampaign", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+          "x-htp-client": "newsroom-bearer-v1",
+          Authorization: `Bearer ${accessToken}`
+        },
+        body: JSON.stringify({
+          campaignId: campaignId.trim(),
+          ...(idempotencyKey && idempotencyKey.trim()
+            ? { idempotencyKey: idempotencyKey.trim() }
+            : {})
+        })
+      });
+
+      let payload: any = null;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+
+      if (!response.ok || !payload?.ok) {
+        const message =
+          (payload && typeof payload.error === "string" && payload.error) ||
+          `Brevo campaign dispatch failed (HTTP ${response.status}).`;
+        throw new NewsroomCampaignError(
+          message,
+          response.status === 503 || response.status === 401 || response.status === 403
+            ? "FAIL_CLOSED"
+            : "RPC_ERROR"
+        );
+      }
+
+      const providerCampaignId = String(payload.providerCampaignId || "").trim();
+      if (!providerCampaignId) {
+        throw new NewsroomCampaignError(
+          "Server dispatch response omitted providerCampaignId.",
+          "MALFORMED_DATA"
+        );
+      }
+
+      return {
+        campaignId: String(payload.campaignId || campaignId).trim(),
+        provider: "brevo",
+        providerCampaignId,
+        status:
+          payload.status === "sent" || payload.status === "sending"
+            ? payload.status
+            : "failed",
+        deliveryState:
+          payload.deliveryState === "provider-accepted" ||
+          payload.deliveryState === "sending" ||
+          payload.deliveryState === "failed"
+            ? payload.deliveryState
+            : payload.status === "sent"
+              ? "provider-accepted"
+              : "sending",
+        idempotentReplay: Boolean(payload.idempotentReplay),
+        reconciled: Boolean(payload.reconciled),
+        snapshotListId:
+          typeof payload.snapshotListId === "string" && payload.snapshotListId.trim()
+            ? payload.snapshotListId.trim()
+            : undefined,
+        idempotencyKey:
+          typeof payload.idempotencyKey === "string" && payload.idempotencyKey.trim()
+            ? payload.idempotencyKey.trim()
+            : undefined,
+        eligibleCount: Number(payload.eligibleCount ?? 0),
+        noConsentCount: Number(payload.noConsentCount ?? 0),
+        suppressedCount: Number(payload.suppressedCount ?? 0)
+      };
     }
   };
 }

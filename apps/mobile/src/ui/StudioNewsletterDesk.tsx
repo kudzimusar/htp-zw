@@ -18,6 +18,7 @@ import {
   validateCampaignCreateInput,
   type NewsroomCampaign,
   type NewsroomCampaignCreateInput,
+  type NewsroomCampaignDispatchResult,
   type NewsroomCampaignPrepareSendResult,
   type NewsroomCampaignPurpose,
   type NewsroomCampaignStatus,
@@ -228,10 +229,12 @@ export interface StudioNewsletterDeskViewProps {
   feedbackMessage?: string | null;
   actionErrorMessage?: string | null;
   preparedHandoff?: NewsroomCampaignPrepareSendResult | null;
+  dispatchResult?: NewsroomCampaignDispatchResult | null;
   initialComposerOpen?: boolean;
   onCreateCampaign?: (input: NewsroomCampaignCreateInput) => Promise<void> | void;
   onApproveCampaign?: (campaignId: string) => Promise<void> | void;
   onPrepareSend?: (campaignId: string) => Promise<void> | void;
+  onDispatchCampaign?: (campaignId: string) => Promise<void> | void;
   onRefresh?: () => void;
 }
 
@@ -253,10 +256,12 @@ export function StudioNewsletterDeskView({
   feedbackMessage = null,
   actionErrorMessage = null,
   preparedHandoff = null,
+  dispatchResult = null,
   initialComposerOpen = false,
   onCreateCampaign,
   onApproveCampaign,
   onPrepareSend,
+  onDispatchCampaign,
   onRefresh
 }: StudioNewsletterDeskViewProps) {
   const { width } = useWindowDimensions();
@@ -283,7 +288,7 @@ export function StudioNewsletterDeskView({
   const [composerScheduleTime, setComposerScheduleTime] = useState("");
   const [composerTimezone, setComposerTimezone] = useState("Africa/Harare (CAT, UTC+2)");
   const [submittingAction, setSubmittingAction] = useState<
-    "create" | "approve" | "send" | null
+    "create" | "approve" | "send" | "dispatch" | null
   >(null);
   const [previewTab, setPreviewTab] = useState<"rendered" | "text" | "html">(
     "rendered"
@@ -438,11 +443,28 @@ export function StudioNewsletterDeskView({
     }
   };
 
+  const handleDispatchCampaign = async (campaignId: string) => {
+    if (!onDispatchCampaign) return;
+    try {
+      setSubmittingAction("dispatch");
+      await onDispatchCampaign(campaignId);
+    } finally {
+      setSubmittingAction(null);
+    }
+  };
+
   const activeHandoff =
     preparedHandoff &&
     selectedCampaign &&
     preparedHandoff.campaignId === selectedCampaign.id
       ? preparedHandoff
+      : null;
+
+  const activeDispatch =
+    dispatchResult &&
+    selectedCampaign &&
+    dispatchResult.campaignId === selectedCampaign.id
+      ? dispatchResult
       : null;
 
   return (
@@ -661,6 +683,26 @@ export function StudioNewsletterDeskView({
           testID="newsletter-feedback-banner"
         >
           <Text style={styles.feedbackBannerText}>{feedbackMessage}</Text>
+        </View>
+      )}
+
+      {activeDispatch && (
+        <View
+          style={styles.handoffCard}
+          testID="newsletter-dispatch-receipt-card"
+        >
+          <Text style={styles.handoffTitle}>
+            Accepted by Brevo ({activeDispatch.deliveryState || "provider-accepted"}) — Status:{" "}
+            {activeDispatch.status.toUpperCase()}
+          </Text>
+          <Text style={styles.handoffSubtitle}>
+            Provider: {activeDispatch.provider} • Campaign Ref:{" "}
+            {activeDispatch.providerCampaignId || "Pending"}
+            {activeDispatch.snapshotListId
+              ? ` • Isolated Snapshot List: ${activeDispatch.snapshotListId}`
+              : ""}
+            {" "}• Eligible Recipients: {activeDispatch.eligibleCount} (recipient delivery tracked asynchronously via webhooks)
+          </Text>
         </View>
       )}
 
@@ -1593,6 +1635,32 @@ export function StudioNewsletterDeskView({
                             </Text>
                           </Pressable>
                         )}
+                        {!previewMode &&
+                          capabilities.canSend &&
+                          onDispatchCampaign &&
+                          (selectedCampaign.status === "approved" ||
+                            selectedCampaign.status === "sending" ||
+                            Boolean(activeHandoff)) && (
+                            <Pressable
+                              style={[
+                                styles.dispatchButton,
+                                submittingAction === "dispatch" &&
+                                  styles.buttonDisabled
+                              ]}
+                              disabled={submittingAction === "dispatch"}
+                              onPress={() =>
+                                handleDispatchCampaign(selectedCampaign.id)
+                              }
+                              accessibilityRole="button"
+                              testID="inspector-dispatch-campaign-button"
+                            >
+                              <Text style={styles.dispatchButtonText}>
+                                {submittingAction === "dispatch"
+                                  ? "Dispatching via Brevo..."
+                                  : "Dispatch via Brevo"}
+                              </Text>
+                            </Pressable>
+                          )}
                       </View>
                     </View>
 
@@ -1719,6 +1787,8 @@ export function StudioNewsletterDesk() {
   );
   const [preparedHandoff, setPreparedHandoff] =
     useState<NewsroomCampaignPrepareSendResult | null>(null);
+  const [dispatchResult, setDispatchResult] =
+    useState<NewsroomCampaignDispatchResult | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -1843,6 +1913,35 @@ export function StudioNewsletterDesk() {
     [loadWorkspace, debouncedSearch]
   );
 
+  const handleDispatchCampaign = useCallback(
+    async (campaignId: string) => {
+      if (!services.newsroomCampaigns.dispatchCampaign) {
+        setActionErrorMessage(
+          "Server-authorized Brevo campaign dispatch is not configured."
+        );
+        return;
+      }
+      setFeedbackMessage(null);
+      setActionErrorMessage(null);
+      try {
+        const result =
+          await services.newsroomCampaigns.dispatchCampaign(campaignId);
+        setDispatchResult(result);
+        setFeedbackMessage(
+          `Campaign accepted by Brevo (${result.deliveryState || "provider-accepted"}, ${result.eligibleCount} eligible consented recipients; final delivery recorded via webhook).`
+        );
+        await loadWorkspace(debouncedSearch);
+        setSelectedCampaignId(campaignId);
+      } catch (err: any) {
+        setDispatchResult(null);
+        setActionErrorMessage(
+          err?.message || "Failed to dispatch consented campaign via Brevo."
+        );
+      }
+    },
+    [loadWorkspace, debouncedSearch]
+  );
+
   return (
     <StudioNewsletterDeskView
       campaigns={campaigns}
@@ -1861,9 +1960,11 @@ export function StudioNewsletterDesk() {
       feedbackMessage={feedbackMessage}
       actionErrorMessage={actionErrorMessage}
       preparedHandoff={preparedHandoff}
+      dispatchResult={dispatchResult}
       onCreateCampaign={handleCreateCampaign}
       onApproveCampaign={handleApproveCampaign}
       onPrepareSend={handlePrepareSend}
+      onDispatchCampaign={handleDispatchCampaign}
       onRefresh={() => loadWorkspace(debouncedSearch)}
     />
   );
@@ -2742,6 +2843,17 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm
   },
   prepareSendButtonText: {
+    color: "#FFFFFF",
+    fontSize: 13,
+    fontWeight: "800"
+  },
+  dispatchButton: {
+    backgroundColor: "#0F172A",
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
+    borderRadius: radius.sm
+  },
+  dispatchButtonText: {
     color: "#FFFFFF",
     fontSize: 13,
     fontWeight: "800"
